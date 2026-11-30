@@ -1,4 +1,5 @@
 import { parseTriggerDelivery } from "@neon/functions/triggers";
+import { expireGuestCounters } from "../data/assistant-usage";
 import { runStorageCleanup } from "../data/documents";
 import { removeObject } from "../lib/workspace/storage";
 
@@ -9,6 +10,7 @@ export default async function cleanup(request: Request): Promise<Response> {
   if (!delivery.ok || delivery.invocation.type !== "schedule"
     || delivery.invocation.trigger.name !== "workspace-retention") return new Response(null, { status: 403 });
   try {
+    await expireGuestCounters();
     const result = await runStorageCleanup(removeObject, 20);
     console.info("workspace.cleanup", { ...result, failure: result.failed ? "object_delete" : null });
     return Response.json(result, { status: result.failed ? 503 : 200 });

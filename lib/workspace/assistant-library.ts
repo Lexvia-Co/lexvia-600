@@ -1,10 +1,13 @@
 import { OFFICIAL, type Step } from "./model";
+import { additionalSources } from "./assistant-sources";
+import { buildPassageSearch } from "./assistant-search";
 
 export type ReviewedPassage = {
   id: string;
   question: string;
   answer: string;
   source: string;
+  publisher?: "VBER";
   sourceSection: string;
   reviewed: string;
   step: Step;
@@ -18,6 +21,20 @@ const reviewed = "2026-11-28";
 const officialHelp = "https://immi.homeaffairs.gov.au/help-support/who-can-help-with-your-application/overview";
 
 export const reviewedPassages: readonly ReviewedPassage[] = [
+  {
+    id: "general.start", step: "identity", anchor: "givenNames", action: "打开个人信息",
+    question: "怎样开始准备澳大利亚访客签证？",
+    answer: "如果你是成年人，准备从澳大利亚境外申请自己的 Visitor visa (subclass 600) Tourist stream，可以先列出赴澳目的、预计日期和行程，再整理相关证明。你可以先看 VBER 的「申请指南」，登录后可以新建草稿。正式申请在自己的 ImmiAccount 递交。",
+    source: OFFICIAL.visitor, sourceSection: "访客申请 · 说明旅行目的和使用 ImmiAccount", reviewed: "2026-11-30", kind: "guide",
+    keywords: ["怎么开始", "如何开始", "怎样开始", "开始准备", "从哪里开始", "第一步", "第一次申请", "申请流程", "办理流程", "怎么申请", "如何申请", "怎么办理", "新建草稿", "需要登录", "没有草稿", "没有申请", "申请指南", "怎么用"],
+  },
+  {
+    id: "general.materials", step: "evidence", anchor: "evidence-passport", action: "打开证明材料",
+    question: "办理澳大利亚旅游签证需要准备哪些材料？",
+    answer: "可以先整理旅行计划、以往出境记录、旅行资金证明和回国安排的证明。例如，银行对账单可以说明旅行资金，单位准假信可以说明回国后的安排。探亲访友时，还要说明与邀请人的关系和住宿安排。递交前，请按自己 ImmiAccount 里的清单逐项核对。",
+    source: OFFICIAL.visitor, sourceSection: "访客申请 · 行程、资金和证明材料", reviewed: "2026-11-30", kind: "guide",
+    keywords: ["什么材料", "哪些材料", "什么资料", "哪些资料", "什么文件", "哪些文件", "准备材料", "准备什么", "需要什么证明"],
+  },
   {
     id: "evidence.bank-translation", step: "evidence", anchor: "evidence-finances", action: "打开旅行资金材料",
     question: "银行流水的英文译本应该放在哪里？",
@@ -78,14 +95,14 @@ export const reviewedPassages: readonly ReviewedPassage[] = [
     id: "identity.passport-name", step: "identity", anchor: "familyName", action: "核对护照上的姓和名",
     question: "草稿里的姓和名在哪里改？",
     answer: "到「个人信息」对照护照核对姓和名，保留护照上的拼写，再点「保存草稿」。最后可在「核对与递交」逐项复制。",
-    source: OFFICIAL.visitor, sourceSection: "递交前核对 · 回答是否准确", reviewed, kind: "guide",
+    source: "/guide#workspace-help", publisher: "VBER", sourceSection: "申请指南 · 保存并核对草稿答案", reviewed: "2026-11-30", kind: "guide",
     keywords: ["护照姓名", "护照名字", "护照上的姓", "姓名", "姓和名", "拼写", "拼音", "family name", "given names"],
   },
   {
     id: "visit.dates", step: "visit", anchor: "arrivalDate", action: "核对抵澳及离澳日期",
     question: "在哪里改抵澳和离澳日期？",
     answer: "在「赴澳安排」找到「抵澳日期」和「离澳日期」，核对年月日后保存。回到「核对与递交」就能看到保存的日期。",
-    source: OFFICIAL.visitor, sourceSection: "递交前核对 · 回答是否准确", reviewed, kind: "guide",
+    source: "/guide#workspace-help", publisher: "VBER", sourceSection: "申请指南 · 保存并核对草稿答案", reviewed: "2026-11-30", kind: "guide",
     keywords: ["抵澳日期", "离澳日期", "抵澳", "离澳", "出发日期", "出行日期", "到达日期", "旅行日期", "往返日期", "回程日期"],
   },
   {
@@ -93,14 +110,15 @@ export const reviewedPassages: readonly ReviewedPassage[] = [
     question: "怎样把草稿里的答案和附件带到 ImmiAccount？",
     answer: "在「核对与递交」复制需要的答案，下载所选材料并解压。按目录找到同一编号的原件和英文译本，再登录 ImmiAccount，逐份添加申请表要求的文件。请保留本地副本，上传后无法从 ImmiAccount 取回附件。",
     source: OFFICIAL.attachments, sourceSection: "网上申请 · 上传文件和保留副本", reviewed, kind: "guide",
-    keywords: ["材料包", "压缩包", "解压", "zip", "打包", "导出", "复制", "下载", "递交附件", "带到"],
+    keywords: ["材料包", "压缩包", "解压", "zip", "打包", "导出", "复制", "下载", "递交附件", "带到", "去哪递交", "哪里递交", "哪里提交", "在哪提交", "去哪提交", "在哪递交"],
   },
   {
     id: "aftercare.status", step: "aftercare", anchor: "aftercare-immi", action: "前往递交后的 ImmiAccount 入口",
     question: "怎么查我这份申请的进度？",
     answer: "登录递交申请时使用的 ImmiAccount，打开对应申请查看状态和通知。VBER 只能显示草稿的准备情况。",
-    source: "https://immi.homeaffairs.gov.au/help-support/tools/digital-assistant", sourceSection: "官方助手 · 查询个人申请进度", reviewed, kind: "status",
-    keywords: ["状态", "进度", "审到哪", "查到哪", "处理到哪", "办到哪", "轮到我", "我什么时候出签", "什么时候能出签", "我的申请到", "有结果", "下签了吗", "批了吗", "受理了吗", "补件通知", "催签", "什么时候批我", "我的签证什么时候", "几号出签", "审理到哪"],
+    source: "https://immi.homeaffairs.gov.au/help-support/applying-online-or-on-paper/online/after-you-apply",
+    sourceSection: "递交后 · 查看申请状态和消息", reviewed: "2026-11-30", kind: "status",
+    keywords: ["状态", "进度", "审到哪", "查到哪", "处理到哪", "办到哪", "轮到我", "我什么时候出签", "什么时候能出签", "我的申请到", "有结果", "下签了吗", "批了吗", "获批了吗", "通过了吗", "受理了吗", "补件通知", "催签", "什么时候批我", "我的签证什么时候", "几号出签", "审理到哪"],
   },
   {
     id: "current.processing", step: "aftercare", anchor: "aftercare-immi", action: "查看递交后的安排",
@@ -130,25 +148,7 @@ export const reviewedPassages: readonly ReviewedPassage[] = [
     source: officialHelp, sourceSection: "谁可以提供 immigration assistance", reviewed, kind: "referral",
     keywords: ["专业建议", "个人建议", "个人情况", "个案", "代理", "律师", "移民顾问", "获签率", "成功率", "过签率", "拒签", "稳过", "包过", "更容易过", "提高获签", "怎么解释", "怎么包装", "怎么选签证", "该选哪", "够不够", "能过", "能获签", "会被拒", "能不能过", "稳不稳", "帮我判断", "获批几率", "通过率", "通过概率", "通过的概率", "过的概率", "能不能获批", "怎么才能获批", "有希望获签", "能下签吗", "资金要多少才", "存款要多少才", "要存多少才", "对我有利", "我该怎么办", "适合我", "胜算", "隐瞒", "美化"],
   },
+  ...additionalSources,
 ];
 
-function normalize(text: string) {
-  return text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}]+/gu, "");
-}
-
-export function searchPassages(question: string, step: Step): ReviewedPassage[] {
-  const query = normalize(question);
-  if (!query) return question.trim() ? [] : reviewedPassages.filter(passage => passage.step === step);
-
-  const translatedBankFile = /流水|银行|对账单/.test(query) && /翻译|译本|译文/.test(query);
-  return reviewedPassages.map(passage => {
-    const terms = passage.keywords.map(normalize);
-    let score = terms.reduce((sum, term) => sum + (query.includes(term) ? term.length : 0), 0);
-    if (translatedBankFile && passage.id === "evidence.bank-translation") score += 50;
-    if (score > 0 && passage.kind === "referral") score += 200;
-    if (score > 0 && passage.kind === "status") score += 100;
-    if (normalize(passage.question).includes(query) && query.length >= 2) score += query.length;
-    if (score > 0 && passage.step === step) score += 0.5;
-    return { passage, score };
-  }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).map(item => item.passage);
-}
+export const searchPassages = buildPassageSearch(reviewedPassages);

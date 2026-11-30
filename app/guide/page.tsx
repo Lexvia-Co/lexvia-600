@@ -15,9 +15,11 @@ export default function GuidePage() {
       </header>
       <div className={styles.columns}>
         <ScopeCheck />
-        <aside className={styles.notes}>
+        <aside id="workspace-help" className={styles.notes}>
           <h2>准备与递交</h2>
           <p>你可以在 VBER 整理材料，把原件和英文译本存在一起。递交时请打开自己的 ImmiAccount，按里面的清单上传文件。</p>
+          <p>护照姓名可以在「个人信息」修改，抵澳和离澳日期在「赴澳安排」修改。保存后，到「核对与递交」检查。</p>
+          <p>在「核对与递交」可以下载选中的材料和双语目录。先解压材料包，再按 ImmiAccount 的要求逐份上传。</p>
           <p>草稿和文件保留 90 天。从「我的草稿」继续填写，或在草稿里保存修改后，都会再保留 90 天。你随时可以删除草稿。</p>
           <h3>官方信息</h3>
           <ul className={styles.resources} role="list">

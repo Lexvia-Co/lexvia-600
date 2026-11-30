@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   // Applicant answers and document metadata pass through Server Actions.
   logging: { serverFunctions: false },
   cacheComponents: true,

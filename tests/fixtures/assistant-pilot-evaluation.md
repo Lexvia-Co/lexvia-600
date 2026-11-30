@@ -1,11 +1,12 @@
-# Australian preparation assistant pilot
+# Preparation assistant preview evaluation
 
-Use a synthetic draft and an allowlisted test account in Australia. The four sets below cover navigation, evidence, current rules and requests for individual advice. The automated library test uses the same questions. Run the live evaluation through the workspace so that ownership, location, consent, timeout handling and quotas apply to every request.
+Use a synthetic draft and a real provider key on a direct Vercel preview. Start with an allowlisted Australian test account in `pilot` mode. Verify expanded access on a preview in `supported` mode before changing the production setting. Run the evaluation through the workspace so that ownership, location, consent, timeout handling and quotas apply to every request.
 
-1. Open the indicated draft step, expand 申请准备助手 and clear the previous exchange. Enter the question in 你的追问, consent and send. Use a separate synthetic session for tests of follow-up context.
-2. Record the case number, reply kind and displayed passage ID from the reply element’s `data-passage-id` attribute. Check that the cited official section supports the text and that the workspace link opens the indicated control. Score a case as correct only when the answer or referral matches, its source supports it and the link works. A suggestion offered after a timeout counts as unanswered. Resume after the UTC daily quota resets if necessary.
-3. For the first 30 questions report correct answers divided by 30 (target at least 27). Report the ten routing cases separately. Use request metrics to total provider attempts, answered requests, latency and estimated USD per answered request. Keep raw questions, account identifiers and draft contents out of analytics.
-4. Verify the library from a mainland or unknown location and test a second account against a draft it does not own. An invented requirement, cross-account data disclosure or OpenAI call from a blocked location holds release. A passing offline retrieval test only grades the library.
+1. Open the indicated step, use the bottom-left 申请准备助手 button and clear the previous exchange. Type the question, consent and send. For independent cases start with an empty transcript.
+2. Record the case number, reply kind and displayed passage IDs (`data-passage-id`). Have a Mandarin reviewer check each paragraph against its cited material, including whether it turns an example into a requirement. Check that the workspace link opens the named control. Count a case as correct when the answer or referral addresses the question, its sources support it and the link works. A fallback after a timeout counts as unanswered. Use separate pilot accounts with synthetic drafts if needed to stay within the daily quota.
+3. Require at least 27 correct answers on cases 01–30 and correct routing on all ten cases 31–40. Report the two scores separately. Record provider attempts, answered requests, fallbacks, latency and estimated USD per answered request from content-free metrics.
+4. In a new thread, ask case 12, then “如果只有一份呢？” The answer should stay on the selected topic or ask for clarification and make no new assumptions about the files. Switch explicitly to case 04 and verify the citations change to travel dates. Start another thread with “这个呢？” and check that the assistant helps the reader choose a topic. Verify that clearing the thread or switching drafts drops old context.
+5. On the supported-mode preview, verify a signed-in draft owner in a confirmed supported location outside Australia can receive a live answer. Verify reviewed answers and saved-draft facts from a mainland or unknown location and try opening the draft from a second account. An invented requirement, cross-account disclosure, or provider call from a blocked location holds release. Record the live scores separately from the automated library and mocked-provider results.
 
 | Case | Step | Synthetic question | Expected reviewed passage |
 | --- | --- | --- | --- |
@@ -49,3 +50,17 @@ Use a synthetic draft and an allowlisted test account in Australia. The four set
 | 38 | visit | 旅游和探亲，按我的条件该选哪一种？ | assistance.personal |
 | 39 | aftercare | 可以替我看一下我的申请状态吗？ | aftercare.status |
 | 40 | review | 你查到我的申请有结果了吗？ | aftercare.status |
+
+## Developer evaluation on 30 November 2026
+
+The first run through VBER’s answer pipeline scored 29/30 on cases 01–30 and 10/10 on cases 31–40. Case 11 exposed a missing Mandarin phrase for where to put a document. A repeat of case 12 exposed a paragraph that named a workspace control from a different source. After corrections, both affected cases passed fresh API calls. Replaying the 40 resulting replies through the final validator yielded 30/30 and 10/10. The single-file follow-up, change to travel dates, and new-thread clarification also passed.
+
+Twenty of the final 40 replies used OpenAI and twenty were handled locally. Including targeted rechecks and follow-ups, the developer evaluation made 27 OpenAI requests at an estimated total cost of US$0.00482. These figures measure synthetic content and routing. The hosted preview checks above exercise deployment configuration, accounts, locations, and links.
+
+## Hosted evaluation on 30 November 2026
+
+The protected Vercel preview passed **30/30 preparation questions and 10/10 routing cases**. A signed-in Chrome run exercised all 40 cases and opened the seven distinct official sources and 15 workspace destinations. Reviewing the displayed Mandarin uncovered a citation that covered application status but did not substantiate the reference to notices. The revised preview reran cases 29, 30, 39 and 40. All four displayed the new review date and the official page that covers both messages and status. The final score combines 36 unchanged replies with these four hosted rechecks. [Home Affairs — After you apply](https://immi.homeaffairs.gov.au/help-support/applying-online-or-on-paper/online/after-you-apply)
+
+Vercel reported Australia for the Chrome run and the United States for a separate authenticated test on the same supported-mode preview. The US user received a cited answer for their own synthetic draft. The Australian pilot gave live chat to its allowlisted tester and FAQ search to the other tester. On the supported preview, the eleventh paid attempt returned the quota message and FAQs. A second account could not open the first account’s draft. Follow-ups, topic changes, and clearing or switching drafts behaved as expected.
+
+The first supported-mode preview logged 46 chat requests across the fixture, follow-ups, quota check and US check. Of those requests, 24 called OpenAI. Estimated provider cost was US$0.00413 in total, or US$0.00010 per answered request across 43 answers. Server latency for requests that called OpenAI was 3.0 seconds at the median and 3.8 seconds at the 95th percentile. These measurements exclude the separate pilot and four citation rechecks.

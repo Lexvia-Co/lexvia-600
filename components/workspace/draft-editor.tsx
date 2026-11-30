@@ -11,7 +11,6 @@ import { isDocumentId } from "@/lib/workspace/storage-policy";
 import { AnswerFields } from "./answer-fields";
 import { EvidenceChecklist, type FileQueueState, type GroupedFiles } from "./evidence-checklist";
 import { TemplateEditor } from "./template-editor";
-import { PreparationAssistant } from "./preparation-assistant";
 import type { EnglishWording, WordingKey } from "@/lib/workspace/handoff";
 import { Aftercare, WorkspaceReview } from "./workspace-review";
 import { formatDate, type AnswerErrors, type SavedTemplates } from "./editor-types";
@@ -19,7 +18,7 @@ import { formatDate, type AnswerErrors, type SavedTemplates } from "./editor-typ
 type Props = {
   id: string; revision: number; step: Step; initialAnswers: Partial<Answers>;
   initialNotes: Record<string, string>; initialTemplates: SavedTemplates;
-  initialWording: EnglishWording; pilotAvailable: boolean;
+  initialWording: EnglishWording;
   files: GroupedFiles; updatedAt: string; expiresAt: string; progress: StepProgress;
 };
 
@@ -195,7 +194,6 @@ export function DraftEditor(props: Props) {
         <h1 ref={heading} tabIndex={-1}>{STEP_LABELS[step]}</h1>
         <p className="workspace-meta">上次保存于 {formatDate(props.updatedAt, true)}（北京时间） · 保留至 {formatDate(props.expiresAt)}</p>
       </header>
-      <PreparationAssistant draftId={id} step={step} pilotAvailable={props.pilotAvailable} />
       {fields.length ? <form className="workspace-stack" noValidate method="post" onSubmit={(event) => { event.preventDefault(); continueEditing(); }}>
         <fieldset disabled={pending} className="workspace-form-fields"><legend className="sr-only">{STEP_LABELS[step]}</legend>
           <AnswerFields step={step} answers={answers} errors={errors} onChange={(key, value) => {

@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "npm run dev:assistant --",
+    "dev:assistant": "node scripts/dev-assistant.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -11,6 +12,7 @@
     "neon:migrate": "drizzle-kit migrate",
     "db:demo": "node --conditions=react-server --import=tsx src/index.ts",
     "db:test": "node --conditions=react-server --import=tsx --test data/workspace.test.ts",
+    "assistant:eval": "node --conditions=react-server --import=tsx scripts/evaluate-assistant.ts",
     "test": "node --conditions=react-server --import=tsx --test tests/*.test.ts"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
     "@neon/env": "^2.1.11",
     "@neon/functions": "^0.11.0",
     "@neon/realtime": "0.2.0",
+    "@shadcn/react": "^0.3.1",
     "aws4fetch": "1.0.20",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

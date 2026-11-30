@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { getDatabase } from "../lib/neon/database";
 import { readExportSelection, reserveEvidenceExport } from "./evidence-export";
 import { applications, assistantUsage, documents, storageCleanup } from "../src/db/schema";
-import { assistantQuotaKey, authorizeAssistantQuestion, DAILY_ASSISTANT_LIMIT } from "./assistant-usage";
+import { assistantQuotaKey, authorizeAssistantTurn, expireGuestCounters } from "./assistant-usage";
 import {
   createApplication, deleteApplication, getApplication, listApplications, renewApplication, saveApplication,
 } from "./applications";
@@ -42,23 +42,60 @@ function upload(extra: Partial<UploadInput> = {}): UploadInput {
     mediaType: "application/pdf", size: 1024, ...extra };
 }
 
-test("assistant quota is atomic across drafts, rolls over daily and excludes foreign or expired drafts", async () => {
+test("accounts receive 50 attempts across drafts and regain their allowance at UTC midnight", async t => {
+  const resetsAt = "2028-01-01T00:00:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(resetsAt) - 1 });
   const drafts = await Promise.all([createApplication(owner), createApplication(owner)]);
-  assert.equal(await authorizeAssistantQuestion(other, drafts[0], true), "unavailable");
-  assert.equal(await authorizeAssistantQuestion(owner, drafts[0], false), "allowed");
-  const attempts = await Promise.all(Array.from({ length: DAILY_ASSISTANT_LIMIT + 2 }, (_, i) =>
-    authorizeAssistantQuestion(owner, drafts[i % 2], true)));
-  assert.equal(attempts.filter(outcome => outcome === "allowed").length, DAILY_ASSISTANT_LIMIT);
-  assert.equal(attempts.filter(outcome => outcome === "quota").length, 2);
+  assert.equal(await authorizeAssistantTurn({ userId: other, guestKey: null, draftId: drafts[0] }, "openai"), "unavailable");
+  const attempts = await Promise.all(Array.from({ length: 51 }, (_, i) =>
+    authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: drafts[i % 2] }, "openai")));
+  assert.equal(attempts.filter(result => result === "allowed").length, 50);
+  assert.deepEqual(attempts.filter(result => result !== "allowed"), [{ reason: "account", limit: 50, resetsAt }]);
   const counterScope = eq(assistantUsage.ownerId, assistantQuotaKey(owner));
-  await db.update(assistantUsage).set({ day: "2000-01-01" }).where(counterScope);
-  assert.equal(await authorizeAssistantQuestion(owner, drafts[1], true), "allowed");
+  t.mock.timers.setTime(Date.parse(resetsAt));
+  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: drafts[1] }, "openai"), "allowed");
   await db.update(applications).set({ expiresAt: new Date(0) })
     .where(and(eq(applications.id, drafts[1]), eq(applications.ownerId, owner)));
-  assert.equal(await authorizeAssistantQuestion(owner, drafts[1], true), "unavailable");
+  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: drafts[1] }, "openai"), "unavailable");
   const [counter] = await db.select().from(assistantUsage).where(counterScope);
+  assert.equal(counter.day, "2028-01-01");
   assert.equal(counter.attempts, 1);
 });
+test("guests receive 10 attempts and share the provider cap with accounts", async t => {
+  const resetsAt = "2028-03-01T00:00:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(resetsAt) - 1 });
+  const guest = assistantQuotaKey(randomUUID());
+  const scope = { userId: null, guestKey: guest };
+  const providerKey = "provider:qwen";
+  const existing = process.env.VBER_ASSISTANT_DAILY_PROVIDER_LIMIT;
+  t.after(async () => {
+    if (existing === undefined) delete process.env.VBER_ASSISTANT_DAILY_PROVIDER_LIMIT;
+    else process.env.VBER_ASSISTANT_DAILY_PROVIDER_LIMIT = existing;
+    await db.delete(assistantUsage).where(eq(assistantUsage.ownerId, providerKey));
+  });
+  for (const invalidLimit of ["", "0", "-1", "1.5", "invalid"]) {
+    process.env.VBER_ASSISTANT_DAILY_PROVIDER_LIMIT = invalidLimit;
+    assert.deepEqual(await authorizeAssistantTurn(scope, "qwen"), { reason: "invalid-config" });
+  }
+  process.env.VBER_ASSISTANT_DAILY_PROVIDER_LIMIT = "11";
+  assert.equal(await authorizeAssistantTurn({ ...scope, draftId: randomUUID() }, "qwen"), "unavailable");
+  assert.equal(await authorizeAssistantTurn({ userId: null, guestKey: null }, "qwen"), "unavailable");
+  const results = await Promise.all(Array.from({ length: 11 }, () => authorizeAssistantTurn(scope, "qwen")));
+  assert.equal(results.filter(result => result === "allowed").length, 10);
+  assert.deepEqual(results.filter(result => result !== "allowed"), [{ reason: "guest", limit: 10, resetsAt }]);
+  assert.equal(await authorizeAssistantTurn({ userId: other, guestKey: null }, "qwen"), "allowed");
+  assert.deepEqual(await authorizeAssistantTurn({ userId: other, guestKey: null }, "qwen"),
+    { reason: "provider", limit: 11, resetsAt });
+  t.mock.timers.setTime(Date.parse(resetsAt));
+  assert.equal(await authorizeAssistantTurn(scope, "qwen"), "allowed");
+  const [provider] = await db.select().from(assistantUsage).where(eq(assistantUsage.ownerId, providerKey));
+  assert.equal(provider.attempts, 1);
+  const guestRow = eq(assistantUsage.ownerId, "guest:" + guest);
+  await db.update(assistantUsage).set({ day: "2000-01-01" }).where(guestRow);
+  await expireGuestCounters();
+  assert.deepEqual(await db.select().from(assistantUsage).where(guestRow), []);
+});
+
 async function reserve(draftId: string, input = upload()) {
   const record = await reserveUpload(owner, draftId, input);
   ids.add(record.id);

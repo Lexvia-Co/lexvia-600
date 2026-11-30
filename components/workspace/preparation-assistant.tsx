@@ -1,165 +1,172 @@
 "use client";
 
 import Link from "next/link";
+import { Popover } from "radix-ui";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { askPreparationAssistant } from "@/app/applications/[id]/assistant/actions";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { FieldLabel } from "@/components/ui/field";
+import { Message, MessageContent, MessageHeader } from "@/components/ui/message";
+import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem,
+  MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import { Textarea } from "@/components/ui/textarea";
-import { reviewedPassages, searchPassages, type ReviewedPassage } from "@/lib/workspace/assistant-library";
-import { OFFICIAL, STEP_LABELS, type Step } from "@/lib/workspace/model";
-import { useAssistantSession } from "./assistant-session";
+import type { AssistantDraft } from "@/components/application-assistant";
+import { reviewedPassages, type ReviewedPassage } from "@/lib/workspace/assistant-library";
+import { STEP_LABELS } from "@/lib/workspace/model";
+import { assistantQuotaMessage } from "./assistant-quota-message";
+import { useAssistantConversation, type Conversation, type GuideReply } from "./assistant-session";
+import styles from "./preparation-assistant.module.css";
 
-type Props = { draftId: string; step: Step; pilotAvailable: boolean };
-type Result = Awaited<ReturnType<typeof askPreparationAssistant>>;
-
-function PassageAnswer({ passage, draftId, step }: {
-  passage: ReviewedPassage; draftId: string; step: Step;
-}) {
-  const href = (step === passage.step ? "" : `/applications/${draftId}/${passage.step}`) + "#" + passage.anchor;
-  return <div data-passage-id={passage.id} className="grid min-w-0 gap-2 pb-2 pt-1">
-    <p>{passage.answer}</p>
-    <p className="workspace-meta">
-      <a href={passage.source} target="_blank" rel="noreferrer">Home Affairs · {passage.sourceSection}</a>
-      {" · 核对日期 "}<time dateTime={passage.reviewed}>{passage.reviewed}</time>
-    </p>
-    {passage.kind !== "referral" && <p><Link href={href} prefetch={false} onClick={() => {
-      if (step !== passage.step) return;
-      const target = document.getElementById(passage.anchor);
-      const details = target?.closest("details");
-      if (details) details.open = true;
-      target?.focus();
-    }}>{passage.action}</Link></p>}
-  </div>;
-}
-
-function Topics({ passages, draftId, step, onFollowUp }: {
-  passages: readonly ReviewedPassage[]; draftId: string; step: Step;
-  onFollowUp?: (passage: ReviewedPassage) => void;
-}) {
-  return <div className="grid gap-1">
-    {passages.map(passage => <details key={passage.id} className="workspace-item">
-      <summary>{passage.question}</summary>
-      <PassageAnswer passage={passage} draftId={draftId} step={step} />
-      {onFollowUp && <Button type="button" size="sm" variant="outline"
-        onClick={() => onFollowUp(passage)}>就这个问题追问</Button>}
-    </details>)}
-  </div>;
-}
-
-const replyLabels: Record<Result["kind"], string> = {
-  answered: "相关解答",
-  library: "可以参考这些已核对的问题",
-  unavailable: "实时追问暂时不可用，你可以参考这些问题",
-  quota: "已达到试用提问上限，你可以继续查阅这些问题",
-  invalid: "请换一种问法，再试一次",
+const passagesById = new Map(reviewedPassages.map(passage => [passage.id, passage]));
+const generalStarters = ["怎样开始准备澳大利亚访客签证？", "需要准备哪些材料？", "中文材料需要翻译吗？"];
+const draftStarters = ["我的草稿还有哪些项目没填？", "我已经上传了哪些材料？", "我填写的抵澳日期是什么？"];
+const guideLabels = {
+  clarify: "你想了解哪份材料，或哪一个准备步骤？",
+  library: "现有资料不足以回答这个问题。",
+  unavailable: "OpenAI 暂时无法回复，请稍后再试。",
+  invalid: "请把问题写得具体一些，再试一次。",
+  "open-draft": "请在「我的草稿」中打开想查询的申请，再问我这份草稿的填写情况。",
+  "draft-tools": "请说明你想核对草稿中的哪一项。",
 };
 
-export function PreparationAssistant({ draftId, step, pilotAvailable }: Props) {
-  const id = useId();
-  const [query, setQuery] = useState("");
-  const [showAll, setShowAll] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [topic, setTopic] = useState<ReviewedPassage | null>(null);
-  const questionField = useRef<HTMLTextAreaElement>(null);
-  const [consent, setConsent] = useState(false);
-  const [pending, setPending] = useState(false);
-  const submitting = useRef(false);
-  const { exchanges, setExchanges } = useAssistantSession();
-  const searching = !!query.trim();
-  const topics = !searching && showAll ? reviewedPassages : searchPassages(query, step);
+function ChatIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <path strokeLinejoin="round" d="M20 11.4a8.2 8.2 0 0 1-8.4 8.1 9.3 9.3 0 0 1-3.6-.7l-4.4 1.1 1.1-4.1a8 8 0 0 1-1.3-4.4 8.3 8.3 0 0 1 16.6 0Z" />
+    <path strokeLinecap="round" d="M8 10.2h7.3M8 13.6h4.5" />
+  </svg>;
+}
 
-  async function ask(event: FormEvent<HTMLFormElement>) {
+function GuideAnswer({ result, draft, onNavigate }: {
+  result: GuideReply; draft: AssistantDraft | null; onNavigate: () => void;
+}) {
+  const passages = result.passageIds.flatMap(id => passagesById.get(id) ?? []);
+  function source(passage: ReviewedPassage) {
+    return <div className={styles.sources}>
+      <a href={passage.source} target="_blank" rel="noreferrer">{passage.publisher ?? "Home Affairs"} · {passage.sourceSection}</a>
+      <span>核对日期 <time dateTime={passage.reviewed}>{passage.reviewed}</time></span>
+      {draft && passage.kind !== "referral" && <Link prefetch={false}
+        href={`/applications/${draft.draftId}/${passage.step}#${passage.anchor}`} onClick={() => {
+          onNavigate();
+          if (draft.step !== passage.step) return;
+          const target = document.getElementById(passage.anchor);
+          const details = target?.closest("details");
+          if (details) details.open = true;
+          target?.focus();
+        }}>{passage.action}</Link>}
+    </div>;
+  }
+  if (result.kind === "answered") {
+    if (result.paragraphs?.length) return result.paragraphs.map((paragraph, index) => {
+      const passage = passagesById.get(paragraph.passageId);
+      return <div key={index}><p>{paragraph.text}</p>{passage && source(passage)}</div>;
+    });
+    return <>
+      {result.text ? <p>{result.text}</p> : passages.map(passage => <p key={passage.id}>{passage.answer}</p>)}
+      {passages.map(passage => <div key={passage.id}>{source(passage)}</div>)}
+    </>;
+  }
+  const notice = result.kind === "quota" ? assistantQuotaMessage(result.quota) : result.clarification ?? guideLabels[result.kind];
+  return <><p>{notice}</p>
+    {result.kind === "open-draft" && <Link href="/applications" className="text-link" onClick={onNavigate}>打开我的草稿</Link>}
+    {passages.map(passage => <details className={styles.topic} key={passage.id}>
+      <summary>{passage.question}</summary>
+      <p>{passage.answer}</p>{source(passage)}
+    </details>)}
+  </>;
+}
+
+export function PreparationAssistant({ draft, generalConversation }: { draft: AssistantDraft | null; generalConversation: Conversation }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  // Only expose the draft transcript while its owner-checked page is mounted.
+  const draftConversation = useAssistantConversation(draft, generalConversation.exchanges);
+  const { exchanges, question, setQuestion, pending, submit, clear } = draft ? draftConversation : generalConversation;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const questionField = useRef<HTMLTextAreaElement>(null);
+  const navigation = useRef(false);
+
+  function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = question.trim();
-    if (!pilotAvailable || !consent || !text || submitting.current) return;
-    submitting.current = true;
-    setPending(true);
-    const previous = exchanges.at(-1)?.result;
-    const previousPassageId = topic?.id ?? (previous?.kind === "answered" ? previous.passageIds[0] : undefined);
-    let result: Result;
-    try {
-      result = await askPreparationAssistant({ draftId, step, question: text, consent, previousPassageId });
-    } catch {
-      const matches = searchPassages(text, step);
-      result = {
-        kind: "unavailable",
-        passageIds: (matches.length ? matches : searchPassages("", step)).slice(0, 3).map(passage => passage.id),
-      };
-    } finally {
-      submitting.current = false;
-      setPending(false);
-    }
-    setExchanges(previous => [...previous, { question: text, result }]);
+    if (pending || !question.trim()) return;
+    void submit(question);
     setQuestion("");
-    setTopic(null);
+    questionField.current?.focus();
   }
 
-  return <details className="workspace-item no-print">
-    <summary>申请准备助手</summary>
-    <div className="workspace-stack">
-      <Field>
-        <FieldLabel htmlFor={id + "-search"}>搜索常见问题</FieldLabel>
-        <Input id={id + "-search"} type="search" value={query} maxLength={400}
-          placeholder="例如：银行流水的英文译本放在哪里？" onChange={event => setQuery(event.target.value)} />
-        <FieldDescription>输入材料名称或准备步骤即可搜索。搜索在本页完成。</FieldDescription>
-      </Field>
-      <section className="grid gap-2" aria-labelledby={id + "-topics"}>
-        <h3 id={id + "-topics"}>{searching ? "搜索结果" : showAll ? "全部常见问题" : STEP_LABELS[step] + "常见问题"}</h3>
-        {searching && <p className="workspace-meta" role="status">{topics.length ? `找到 ${topics.length} 个相关问题` : "没有找到匹配的问题。可以换个关键词，或查看官方访客签证指引。"}</p>}
-        {!topics.length && <a href={OFFICIAL.visitor} target="_blank" rel="noreferrer">查看 Home Affairs 访客签证指引</a>}
-        <Topics passages={topics} draftId={draftId} step={step} onFollowUp={pilotAvailable ? passage => {
-          setTopic(passage);
-          questionField.current?.focus();
-        } : undefined} />
-        {!searching && <div><Button type="button" variant="link" size="sm" onClick={() => setShowAll(!showAll)}>
-          {showAll ? "只看本步骤" : "查看全部常见问题"}
-        </Button></div>}
-      </section>
-      {pilotAvailable && <section className="grid gap-3" aria-labelledby={id + "-pilot"}>
-        <h3 id={id + "-pilot"}>试用实时追问</h3>
-        <p className="workspace-meta">澳大利亚内部试用仅用于模拟草稿。请勿输入真实姓名、护照号、联系方式或申请编号。对话只保留在当前草稿会话中。</p>
-        {exchanges.length > 0 && <div className="grid gap-3">
-          <ol aria-label="本次会话的问答" className="grid gap-3">
-            {exchanges.map(({ question: asked, result }, index) => {
-              const passages = result.passageIds.flatMap(passageId =>
-                reviewedPassages.filter(passage => passage.id === passageId));
-              return <li key={index} data-result-kind={result.kind} className="workspace-review-section">
-                <p><strong>你的问题</strong> · {asked}</p>
-                <p>{replyLabels[result.kind]}</p>
-                {result.kind === "answered" ? passages.map(passage =>
-                  <PassageAnswer key={passage.id} passage={passage} draftId={draftId} step={step} />) :
-                  <Topics passages={passages} draftId={draftId} step={step} />}
-                {result.kind !== "answered" && <p className="workspace-meta"><a
-                  href={passages[0]?.source ?? OFFICIAL.visitor} target="_blank" rel="noreferrer">查看相关 Home Affairs 指引</a></p>}
-              </li>;
-            })}
-          </ol>
-          <div><Button size="sm" variant="outline" type="button" disabled={pending}
-            onClick={() => setExchanges([])}>清除本次问答</Button></div>
-        </div>}
-        <form onSubmit={ask}>
-          <FieldGroup className="gap-3">
-            <Field>
-              <FieldLabel htmlFor={id + "-question"}>你的追问</FieldLabel>
-              {topic && <FieldDescription>正在追问「{topic.question}」</FieldDescription>}
-              <Textarea ref={questionField} id={id + "-question"} rows={2} maxLength={500} value={question} disabled={pending}
-                onChange={event => setQuestion(event.target.value)} />
-            </Field>
-            <p id={id + "-privacy"} className="workspace-meta">发送后，OpenAI 可能收到去除可识别信息的提问、当前步骤和相关指引。OpenAI 的滥用监测日志默认最多保留内容 30 天，法律要求或保护服务及他人安全时可能延长。
-              {" "}<a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">了解数据保留方式</a>
-            </p>
-            <label className="workspace-choice">
-              <input type="checkbox" checked={consent} disabled={pending} aria-describedby={id + "-privacy"}
-                onChange={event => setConsent(event.target.checked)} />我同意使用 OpenAI 处理我在本页发送的追问
-            </label>
-            <div><Button type="submit" disabled={!consent || !question.trim() || pending}>发送追问</Button></div>
-          </FieldGroup>
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger asChild>
+      <Button type="button" className={styles.launcher} aria-label="申请准备助手">
+        <ChatIcon /><span>助手</span>
+      </Button>
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content side="top" align="start" sideOffset={10} collisionPadding={12}
+        className={styles.panel} aria-labelledby={id + "-title"} aria-describedby={id + "-context"}
+        onOpenAutoFocus={event => { event.preventDefault(); heading.current?.focus(); }}
+        onCloseAutoFocus={event => { if (navigation.current) event.preventDefault(); navigation.current = false; }}>
+        <header className={styles.header}>
+          <div>
+            <h2 id={id + "-title"} ref={heading} tabIndex={-1}>申请准备助手</h2>
+            <p id={id + "-context"}>{draft ? "当前草稿 · " + STEP_LABELS[draft.step] : "访客签证 · 通用指引"}</p>
+          </div>
+          <div className={styles.headerActions}>
+            {exchanges.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => {
+              clear(); questionField.current?.focus();
+            }}>清除对话</Button>}
+            <Popover.Close asChild><Button type="button" variant="ghost" size="icon" aria-label="收起助手">
+              <span aria-hidden="true" className={styles.close}>×</span>
+            </Button></Popover.Close>
+          </div>
+        </header>
+        {!exchanges.length ? <div className={styles.starters}>
+            <p>{draft ? "你可以问这份草稿，也可以问签证准备。" : "关于申请准备，你可以这样问。"}</p>
+            {(draft ? draftStarters : generalStarters).map(text => <Button type="button" variant="outline"
+              className={styles.starter} key={text} onClick={event => {
+                (event.detail === 0 ? questionField : heading).current?.focus({ preventScroll: true });
+                void submit(text);
+              }}>{text}<span aria-hidden="true">→</span></Button>)}
+          </div> : <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
+          <MessageScroller className={styles.thread}>
+            <MessageScrollerViewport aria-label="对话记录">
+              <MessageScrollerContent role="log" aria-label="本次问答" className={styles.messages} aria-live="polite" aria-relevant="additions text">
+                {exchanges.map(({ question: asked, result, sentToOpenAI }, index) => <MessageScrollerItem key={index} messageId={String(index)} scrollAnchor>
+                  <Message align="end"><Bubble variant="secondary" align="end"><BubbleContent asChild>
+                    <p className={styles.question}><span className="sr-only">你的问题：</span>{asked}</p>
+                  </BubbleContent></Bubble></Message>
+                  <Message className={styles.reply} data-result-kind={result?.kind}><MessageContent>
+                    <MessageHeader className={styles.byline}>{result?.kind === "draft" ? "草稿中已保存的信息"
+                      : result?.provider ? "OpenAI · AI 回复" : sentToOpenAI ? "OpenAI" : result ? "VBER 准备助手" : "申请准备助手"}</MessageHeader>
+                    <div className={styles.answer}>{!result ? <p>正在准备回复…</p> : result.kind === "draft" ? <p>{result.text}</p>
+                  : <GuideAnswer result={result} draft={draft} onNavigate={() => {
+                    navigation.current = true; setOpen(false);
+                  }} />}</div>
+                  </MessageContent></Message>
+                </MessageScrollerItem>)}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton aria-label="跳至最新回复" />
+          </MessageScroller>
+        </MessageScrollerProvider>}
+        <form onSubmit={ask} className={styles.form} aria-labelledby={id + "-title"}>
+          <FieldLabel htmlFor={id + "-question"} className="sr-only">你的问题</FieldLabel>
+          <div className={styles.composer}>
+            <Textarea ref={questionField} id={id + "-question"} rows={1} maxLength={500} value={question}
+              aria-describedby={id + "-privacy"} placeholder={draft ? "询问这份草稿或申请准备…" : "输入关于申请准备的问题…"}
+              onChange={event => setQuestion(event.target.value)} onKeyDown={event => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }} />
+            <Button type="submit" size="icon" aria-label="发送问题" disabled={pending || !question.trim()}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 19V5m-6 6 6-6 6 6" />
+              </svg>
+            </Button>
+          </div>
+          <p id={id + "-privacy"} className={styles.note}>通用问题和最近三轮通用问答会脱敏后发送给 OpenAI。请勿填写证件号码或联系方式。</p>
         </form>
-        <p role="status" className="workspace-meta">{pending ? "正在查找相关解答…" :
-          exchanges.length ? "已收到回复，请查看本次会话的问答。" : ""}</p>
-      </section>}
-    </div>
-  </details>;
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>;
 }

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
+import { ApplicationAssistantProvider } from "@/components/application-assistant";
 import { ActiveSiteNavLinks, SiteNavLinks } from "@/components/site-nav-links";
 import "./globals.css";
 
@@ -43,7 +44,9 @@ export default function RootLayout({ children }: Readonly<{children: React.React
               </nav>
             </div>
           </header>
-          <div id="page-content" tabIndex={-1} className="flex flex-1 flex-col">{children}</div>
+          <ApplicationAssistantProvider>
+            <div id="page-content" tabIndex={-1} className="flex flex-1 flex-col">{children}</div>
+          </ApplicationAssistantProvider>
         </ClerkProvider>
       </body>
     </html>

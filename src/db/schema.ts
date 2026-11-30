@@ -82,7 +82,7 @@ export const storageCleanup = pgTable("storage_cleanup", {
   index("storage_cleanup_due_idx").on(table.dueAt),
 ]);
 
-// One counter per pilot account, reused on each UTC day across all its drafts.
+// UTC-day counters for providers, guest pseudonyms and signed-in accounts.
 export const assistantUsage = pgTable("assistant_usage", {
   ownerId: text("owner_id").primaryKey(),
   day: text().notNull(),

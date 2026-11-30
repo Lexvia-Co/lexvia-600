@@ -62,10 +62,10 @@ export function DraftControls({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, start] = useTransition();
-  function run(deleting: boolean) {
+  function run(action: "resume" | "delete") {
     start(async () => {
       try {
-        const result = deleting ? await removeDraft(id) : await resumeDraft(id);
+        const result = action === "delete" ? await removeDraft(id) : await resumeDraft(id);
         if (!result.ok) return setMessage(result.message);
         if ("lastStep" in result) router.push(`/applications/${id}/${result.lastStep}`);
         else router.refresh();
@@ -76,10 +76,10 @@ export function DraftControls({ id }: { id: string }) {
     {confirm && <p>删除后，草稿及其文件将无法找回。</p>}
     <div className="workspace-actions">
       {confirm ? <>
-        <Button type="button" variant="destructive" disabled={pending} onClick={() => run(true)}>确认删除草稿和文件</Button>
+        <Button type="button" variant="destructive" disabled={pending} onClick={() => run("delete")}>确认删除草稿和文件</Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirm(false)}>取消</Button>
       </> : <>
-        <Button type="button" disabled={pending} onClick={() => run(false)}>继续准备</Button>
+        <Button type="button" disabled={pending} onClick={() => run("resume")}>继续准备</Button>
         <Button type="button" variant="ghost" disabled={pending} onClick={() => setConfirm(true)}>删除</Button>
       </>}
     </div>

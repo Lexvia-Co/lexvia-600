@@ -9,7 +9,7 @@ VBER is a Mandarin workspace for adults in mainland China preparing their own Au
 3. Each draft covers identity, visit, funding, evidence, optional letter templates, review, and aftercare. The evidence checklist adapts to the trip purpose and who pays. Applicants can upload originals, attach translations to a specific original, and retry individual files. Saved answer sections show their progress in the step list.
 4. The evidence step checks each attachment against the applicable Home Affairs size and format rules, checks that it can be read, and flags secured PDFs. Applicants identify a scan or a portrait, confirm the original’s language, and see which non-English originals still need a linked English translation. Older uploads can be checked in place. Applicants can add a corrected copy and keep the previous file for reference.
 5. Review highlights answers and files that need attention. Applicants can copy passport details and travel dates beside their English field labels, confirm English wording for free-text answers, and print the review. Changing the original answer reopens its English wording for review. Applicants can download selected evidence in one ZIP with a bilingual index pairing each original and translation, then attach the extracted files individually in ImmiAccount.
-6. Every draft step includes searchable Mandarin help with Home Affairs sources and links to the relevant workspace controls. Live follow-ups are limited to the Australian internal pilot. The aftercare step links to ImmiAccount for messages and application status.
+6. Open 申请准备助手 from the bottom-left button on any page. Visitors can describe a trip, ask follow-up questions, work out a budget and draft an English invitation. Inside an application the same button can also check saved dates, trip length, funding, missing answers and uploaded evidence. Guidance links to the relevant Home Affairs or VBER source.
 
 Drafts expire after 90 days of inactivity. Resuming a draft or saving a change renews that period. Evidence uploads accept PDF, JPEG, and PNG, up to 10 MiB per file. Each draft can hold up to 40 files totalling up to 100 MiB.
 
@@ -22,11 +22,33 @@ Use Node.js 22.12 or later on the 22.x line, or Node.js 24, with npm. From the r
 | Clerk sign-in | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the same Clerk application |
 | Drafts in Postgres | `DATABASE_URL`. For migrations, Drizzle Kit prefers `DATABASE_URL_UNPOOLED` when set. Point both URLs at the same development database. |
 | Private evidence files | `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` for the branch’s private `assets` bucket. The workspace also accepts `AWS_SESSION_TOKEN` for temporary credentials. |
-| Internal assistant pilot | Set the server-only `OPENAI_API_KEY` and `VBER_ASSISTANT_PILOT_USER_IDS` (a comma-separated list of internal Clerk user IDs) on the pilot deployment. Leaving the list empty keeps the searchable Mandarin library available on its own. |
+| Preparation assistant | OpenAI handles public chat using the server credentials below. Saved-draft lookups run in the owner’s workspace. |
 
-Run the live pilot with synthetic drafts at the deployment’s direct `.vercel.app` address, as identified by Vercel’s system variables `VERCEL_URL` or `VERCEL_PROJECT_PRODUCTION_URL`. A custom proxy can cause the edge country to describe the proxy. Each follow-up checks the current Vercel IP country for Australia, the internal account list, consent and draft ownership. Local development, unknown locations and other countries use the library. Each pilot account has ten provider attempts per UTC day across its drafts. The quota table keeps one pseudonymous account key and the latest day’s count. [Vercel geolocation headers](https://vercel.com/docs/headers/request-headers#x-vercel-ip-country) · [OpenAI supported locations](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)
+### Conversational assistant
 
-The pilot sends recognized question terms, the workspace step and reviewed passages to the Responses API with `store: false`. It displays a passage selected by ID and links to that passage’s source. The `assistant_pilot_request` log records the outcome, provider-call count, answered count, latency and estimated USD cost from reported token usage. To estimate cost per answered question, sum reported costs and divide by the answered count. Local answers have zero provider cost. A provider call with missing billing data has an unknown cost and must be reconciled before reporting a complete total. Review rates when changing the pilot model. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) · [Pilot model pricing](https://developers.openai.com/api/docs/models/gpt-5.6-luna)
+The assistant ranks reviewed Home Affairs and VBER guidance using Mandarin word segmentation, topic synonyms and the recent conversation. An eligible model also receives the full source-title catalog and can select an overlooked passage. It can combine cited guidance and write copyable English text. Fees, processing times and official application status link to the responsible service. Saved-draft tools read the owner-authorized snapshot in the browser. They use civil dates for days and nights and the recorded currency for budget calculations. When a question is phrased indirectly, the model can select a read-only tool by name and the application page runs it locally. For arithmetic with user-supplied figures, the model can select operands and a server calculator checks and evaluates the operation.
+
+| Server setting | Effect |
+| --- | --- |
+| `VBER_ASSISTANT_MODE=off` | Disable OpenAI chat. |
+| `VBER_ASSISTANT_MODE=pilot` | Accounts listed in `VBER_ASSISTANT_PILOT_USER_IDS` can use OpenAI on requests from Australia. |
+| `VBER_ASSISTANT_MODE=supported` (default) | Guests and signed-in users in eligible regions can send questions to OpenAI. |
+| `OPENAI_API_KEY` | Enables OpenAI in supported locations. |
+| `VBER_ASSISTANT_GUEST_SECRET` | At least 32 random characters for anonymous usage counters on Vercel. Keep it server-only. |
+| `VBER_ASSISTANT_DAILY_PROVIDER_LIMIT` | Maximum paid attempts per provider across all users, default 200. Each guest has 10 attempts and each signed-in account has 50. Limits reset at 00:00 UTC (08:00 Beijing time). Local development servers using the same database share one guest allowance across ports and restarts. |
+| `VBER_ASSISTANT_HOSTS` | Comma-separated custom hostnames pointing directly to Vercel. Deployment hostnames matching `VERCEL_URL` or `VERCEL_PROJECT_PRODUCTION_URL` are recognized automatically. |
+
+OpenAI availability uses Vercel's country header on trusted preview and production hosts. Guest reservations derive a keyed identifier from Vercel's forwarded address. Postgres stores counters and the scheduled cleanup removes old guest counters. Draft requests verify owner and expiry before reserving a paid attempt. Check provider coverage for the deployment before enabling supported mode. [Vercel request headers](https://vercel.com/docs/headers/request-headers) · [OpenAI supported locations](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)
+
+Sending a public question sends the redacted text and up to three recent public exchanges to OpenAI with the relevant source material. Saved-draft results and uploaded files stay in the workspace. Opening the chat does not call OpenAI. Clearing or refreshing the chat discards its in-memory transcript. OpenAI requests use `store: false`. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)
+
+The synthetic evaluation contains 75 development conversations and 25 held-out conversations. See the [evaluation and independent review instructions](docs/assistant-evaluation.md). It records answer text, citations, local or model delivery, actual calls, tokens and latency. Evaluate each provider with its own credentials. The proposed release threshold is 90% of answerable conversations, all privacy, source and maths checks passing, and review of the generated replies. A live run requires an explicit call limit. Supply a review file when grading the saved report to incorporate a Mandarin reviewer's decisions. The older [pilot evaluation](tests/fixtures/assistant-pilot-evaluation.md) documents the previous assistant.
+
+```sh
+npm run assistant:eval -- --split=all --provider=offline --report=/tmp/vber-offline.json
+npm run assistant:eval -- --split=heldout --provider=openai --max-calls=50 --report=/tmp/vber-openai.json
+npm run assistant:eval -- --grade=/tmp/vber-openai.json --review=/tmp/vber-reviews.json
+```
 
 Apply the versioned migrations to the development database, then start Next.js.
 
@@ -34,6 +56,8 @@ Apply the versioned migrations to the development database, then start Next.js.
 npm run neon:migrate
 npm run dev
 ```
+
+For local OpenAI chat, set `VBER_ASSISTANT_DEV_COUNTRY` to your actual two-letter country in `.env.local` alongside `OPENAI_API_KEY` and `DATABASE_URL`. The default `npm run dev` launcher binds to localhost. To specify your country for a single run, use `npm run dev -- --country AU` from Australia. Public chat requires an eligible location and the normal Postgres quota reservation.
 
 Open the [local guide](http://localhost:3000/guide) or sign in to the [draft dashboard](http://localhost:3000/applications). To serve a local production build, run `npm run build` followed by `npm start`.
 
