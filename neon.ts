@@ -16,7 +16,6 @@ export default defineConfig({
   preview: {
     realtime: true,
   },
-  aiGateway: true,
   functions: {
     hello: { name: "Hello World", source: "./functions/hello.ts" },
     cleanup: {
