@@ -64,3 +64,17 @@
 .accountOptions input { accent-color: var(--primary); }
 
 .page :global(.cl-formFieldLabel.cl-required)::after { content: " *"; }
+
+.usernameCard {
+  inline-size: min(100%, 25rem);
+  padding: clamp(1.35rem, 5vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.usernameCard h1 { font: 600 1.5rem/1.4 var(--font-editorial); }
+.usernameCard form { display: grid; gap: 1rem; margin-block: 1.35rem; }
+.usernameCard form > div:empty { margin-block: -.5rem; }
+.usernameCard p { color: var(--muted-foreground); font-size: .875rem; }
+.passwordLabel { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.passwordLabel button[aria-pressed="true"] { background: var(--secondary); }
