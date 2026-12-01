@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "npm run dev:assistant --",
     "dev:assistant": "node scripts/dev-assistant.mjs",
+    "prebuild": "npm run neon:verify -- --production-build",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

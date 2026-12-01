@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createRealtime, encodeTextParameter } from "@neon/realtime/server";
 import { and, eq } from "drizzle-orm";
+import { getApplicationAccount, listApplications } from "./applications";
 import { getDatabase, getDatabaseUrl } from "../lib/neon/database";
 import { realtimeProbes } from "../src/db/schema";
 
@@ -12,6 +13,12 @@ export async function checkDatabase(runId: string) {
     .where(eq(realtimeProbes.id, runId))
     .limit(1);
   return "Postgres queried the Realtime probe table.";
+}
+
+export async function checkWorkspace(runId: string) {
+  const ownerId = `workspace-probe-${runId}`;
+  await Promise.all([getApplicationAccount(ownerId), listApplications(ownerId)]);
+  return "Application account and dashboard queries succeeded.";
 }
 
 export async function checkRealtime(runId: string) {

@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { checkDatabase, checkRealtime } from "../data/diagnostics.ts";
+import { checkDatabase, checkRealtime, checkWorkspace } from "../data/diagnostics.ts";
 import { checkFunction, checkStorage } from "../lib/neon/services.mjs";
 
-const services = {
+const productionBuild = process.argv.includes("--production-build");
+if (productionBuild && process.env.VERCEL_ENV !== "production") process.exit(0);
+
+// A production build only needs the read-only queries its workspace will serve.
+const services = productionBuild ? { workspace: checkWorkspace } : {
   postgres: checkDatabase,
+  workspace: checkWorkspace,
   "object-storage": checkStorage,
   functions: checkFunction,
   realtime: checkRealtime,
@@ -11,6 +16,10 @@ const services = {
 
 // Driver and upstream error messages can include connection URLs or credentials.
 function failureDetail(error) {
+  const code = error?.cause?.code;
+  if (code === "42P01" || code === "42703") {
+    return `Postgres ${code}. Check the migrations on the target database branch.`;
+  }
   const message = error instanceof Error ? error.message : "";
   const missing = /^Missing [A-Z][A-Z0-9_]*$/.exec(message);
   const status = /\bHTTP ([45]\d{2})\b/.exec(message);
