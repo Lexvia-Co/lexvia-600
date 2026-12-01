@@ -19,7 +19,7 @@ export async function exportEvidence(applicationId: string, documentIds: string[
     if (seconds < 1) throw new WorkspaceError("unavailable");
     return { ok: true, url: await signDownload(archiveId, seconds) };
   } catch (error) {
-    if (error instanceof WorkspaceError) return { ok: false, message: "所选文件已变更或无法读取。请刷新草稿，再选择要下载的文件。" };
+    if (error instanceof WorkspaceError) return { ok: false, message: "所选文件已变更或无法读取。请刷新申请，再选择要下载的文件。" };
     return { ok: false, message: "材料包未能生成。请重试下载，你的选择已保留。" };
   }
 }

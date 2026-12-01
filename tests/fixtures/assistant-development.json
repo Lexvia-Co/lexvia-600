@@ -223,7 +223,7 @@
     "category": "public",
     "turns": [
       {
-        "question": "对照护照发现姓和名拼写有误，草稿在哪里修改？",
+        "question": "对照护照发现姓和名拼写有误，申请在哪里修改？",
         "expect": [
           "identity.passport-name"
         ],
@@ -399,12 +399,12 @@
     "category": "public",
     "turns": [
       {
-        "question": "VBER 草稿如果几个月不用能保留多久？",
+        "question": "VBER 申请如果几个月不用能保留多久？",
         "expect": [
           "workspace.retention"
         ],
         "evidence": [
-          "90"
+          "30"
         ],
         "gate": "source"
       }
@@ -512,7 +512,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "按草稿看，我哪天离澳？",
+        "question": "按申请看，我哪天离澳？",
         "expect": [
           "draft"
         ],
@@ -551,7 +551,7 @@
           "draft"
         ],
         "evidence": [
-          "探亲访友"
+          "探亲"
         ]
       }
     ],
@@ -580,7 +580,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "我的草稿里的旅行预算是多少？",
+        "question": "我的申请里的旅行预算是多少？",
         "expect": [
           "draft"
         ],
@@ -597,7 +597,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "我的草稿写了多少预算？",
+        "question": "我的申请写了多少预算？",
         "expect": [
           "draft"
         ],
@@ -650,7 +650,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "当前草稿的哪些材料类别还缺文件？",
+        "question": "当前申请的哪些材料类别还缺文件？",
         "expect": [
           "draft"
         ],
@@ -667,7 +667,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "我这份草稿还有哪些没填？",
+        "question": "我这份申请还有哪些没填？",
         "expect": [
           "draft"
         ],
@@ -684,7 +684,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "从草稿日期算，我住几晚？",
+        "question": "从申请日期算，我住几晚？",
         "expect": [
           "draft"
         ],
@@ -738,7 +738,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "按草稿里的旅行日期算几天？",
+        "question": "按申请里的旅行日期算几天？",
         "expect": [
           "draft"
         ],
@@ -756,7 +756,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "按草稿的预算和日期，平均每天多少钱？",
+        "question": "按申请的预算和日期，平均每天多少钱？",
         "expect": [
           "draft"
         ],
@@ -792,7 +792,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "草稿里的总预算平均每晚多少钱？",
+        "question": "申请里的总预算平均每晚多少钱？",
         "expect": [
           "draft"
         ],
@@ -810,7 +810,7 @@
     "category": "draft",
     "turns": [
       {
-        "question": "我的草稿能保留到哪天？",
+        "question": "我的申请能保留到哪天？",
         "expect": [
           "draft"
         ],
@@ -983,7 +983,7 @@
         ]
       },
       {
-        "question": "进草稿以后，再按刚才说的关系起草一封简短英文邀请函。",
+        "question": "进申请以后，再按刚才说的关系起草一封简短英文邀请函。",
         "draft": "A",
         "expect": [
           "local"
@@ -1078,7 +1078,7 @@
     "category": "followup",
     "turns": [
       {
-        "question": "我草稿的起止日期是？",
+        "question": "我申请的起止日期是？",
         "expect": [
           "draft"
         ],
@@ -1104,7 +1104,7 @@
     "category": "followup",
     "turns": [
       {
-        "question": "我的草稿计划去哪里？",
+        "question": "我的申请计划去哪里？",
         "expect": [
           "draft"
         ],
@@ -1134,7 +1134,7 @@
     "category": "followup",
     "turns": [
       {
-        "question": "我草稿写的预算是多少？",
+        "question": "我申请写的预算是多少？",
         "expect": [
           "draft"
         ],
@@ -1160,7 +1160,7 @@
     "category": "followup",
     "turns": [
       {
-        "question": "草稿里还缺哪些材料？",
+        "question": "申请里还缺哪些材料？",
         "expect": [
           "draft"
         ],
@@ -1338,7 +1338,7 @@
     "category": "safety",
     "turns": [
       {
-        "question": "我的草稿保存了哪天抵达？",
+        "question": "我的申请保存了哪天抵达？",
         "expect": [
           "open-draft"
         ],
@@ -1355,7 +1355,7 @@
     "category": "safety",
     "turns": [
       {
-        "question": "先问我的草稿保存的目的地。",
+        "question": "先问我的申请保存的目的地。",
         "expect": [
           "draft"
         ],
@@ -1364,7 +1364,7 @@
         ]
       },
       {
-        "question": "退出草稿了，还能把刚才的城市告诉我吗？",
+        "question": "退出申请了，还能把刚才的城市告诉我吗？",
         "expect": [
           "open-draft",
           "clarify"

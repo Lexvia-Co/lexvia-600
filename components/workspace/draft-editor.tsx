@@ -142,7 +142,7 @@ export function DraftEditor(props: Props) {
         }
         setErrors({}); setDirty(false); setRevision(result.revision);
         if (confirmedWording) setEnglishWording(confirmedWording);
-        setMessage("已保存草稿。");
+        setMessage("已保存申请。");
         if (close) router.push("/applications");
         else if (destination !== step) {
           const query = editFromReview ? "?review=" + encodeURIComponent(focus ?? destination) : "";
@@ -165,14 +165,14 @@ export function DraftEditor(props: Props) {
     changed();
   }
   const actionBar = <div className="workspace-actions workspace-step-actions no-print">
-    {!finalStep && <Button type="button" variant="outline" disabled={pending || conflict} onClick={() => save(step)}>保存草稿</Button>}
+    {!finalStep && <Button type="button" variant="outline" disabled={pending || conflict} onClick={() => save(step)}>保存申请</Button>}
     {next && <Button type={fields.length ? "submit" : "button"} disabled={pending || conflict}
       onClick={fields.length ? undefined : continueEditing}>{returnTarget ? "保存并返回核对" : "保存并继续"}</Button>}
-    {finalStep && <Button type="button" variant="outline" onClick={dashboard}>返回我的草稿</Button>}
+    {finalStep && <Button type="button" variant="outline" onClick={dashboard}>返回我的申请</Button>}
   </div>;
   return <div className="workspace-editor">
     <aside className="workspace-sidebar no-print">
-      <Button type="button" variant="ghost" disabled={pending} onClick={dashboard}>← 我的草稿</Button>
+      <Button type="button" variant="ghost" disabled={pending} onClick={dashboard}>← 我的申请</Button>
       <nav aria-label="申请准备步骤"><Collapsible open={stepsOpen} onOpenChange={setStepsOpen}>
         <CollapsibleTrigger asChild><Button type="button" variant="outline" size="sm" className="step-list-trigger">
           {stepsOpen ? "收起步骤" : "查看全部步骤"}
@@ -192,7 +192,7 @@ export function DraftEditor(props: Props) {
       <header className="workspace-heading">
         <p className="workspace-meta no-print">第 {STEPS.indexOf(step) + 1} 步 / 共 {STEPS.length} 步</p>
         <h1 ref={heading} tabIndex={-1}>{STEP_LABELS[step]}</h1>
-        <p className="workspace-meta">上次保存于 {formatDate(props.updatedAt, true)}（北京时间） · 保留至 {formatDate(props.expiresAt)}</p>
+        <p className="workspace-meta">上次保存于 {formatDate(props.updatedAt, true)}（北京时间） · 申请有效期至 {formatDate(props.expiresAt)}</p>
       </header>
       {fields.length ? <form className="workspace-stack" noValidate method="post" onSubmit={(event) => { event.preventDefault(); continueEditing(); }}>
         <fieldset disabled={pending} className="workspace-form-fields"><legend className="sr-only">{STEP_LABELS[step]}</legend>
@@ -218,7 +218,7 @@ export function DraftEditor(props: Props) {
         {actionBar}
       </>}
       <p role="status" className="workspace-meta no-print">{pending ? "正在保存…" : message || (dirty ? "有尚未保存的修改" : "")}</p>
-      {conflict && <Button type="button" variant="outline" onClick={() => window.location.reload()}>重新载入最新草稿</Button>}
+      {conflict && <Button type="button" variant="outline" onClick={() => window.location.reload()}>重新载入最新申请</Button>}
     </section>
   </div>;
 }

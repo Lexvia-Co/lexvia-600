@@ -19,7 +19,7 @@ export default defineConfig({
   functions: {
     hello: { name: "Hello World", source: "./functions/hello.ts" },
     cleanup: {
-      name: "Remove expired drafts and private files",
+      name: "Clean up pending uploads and removed files",
       source: "./functions/cleanup.ts",
       bundler: bundleCleanup,
     },

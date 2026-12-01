@@ -201,7 +201,7 @@ test("an authorized draft may select local read tools without sending stored val
     assert.ok(!JSON.stringify(payload).includes(draftId));
     assert.equal(Boolean(payload.text.format.schema.properties.tools), editor);
     return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text",
-      text: JSON.stringify({ kind: "draft-tools", tools: names, paragraphs: [], message: "模型猜测的草稿内容" }) }] }] });
+      text: JSON.stringify({ kind: "draft-tools", tools: names, paragraphs: [], message: "模型猜测的申请内容" }) }] }] });
   };
   const actual = await answerPilotQuestion(input, "openai", async () => "allowed", transport(["dates", "destinations"], true));
   assert.deepEqual(actual, { kind: "draft-tools", tools: ["dates", "destinations"], passageIds: [] });

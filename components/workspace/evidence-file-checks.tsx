@@ -12,10 +12,10 @@ function FileChoice<Value extends string>({ label, file, name, options, value, o
   onSelect: (value: Value) => void;
 }) {
   return <FieldSet className="gap-1">
-    <FieldLegend variant="label" className="mb-1">{label}<span className="sr-only">（{file.name}）</span></FieldLegend>
+    <FieldLegend variant="label" className="mb-1">{label} <span aria-hidden="true">*</span><span className="sr-only">（{file.name}）</span></FieldLegend>
     <div className="workspace-choices">{(Object.keys(options) as Value[]).map(option =>
       <label className="workspace-choice" key={option}>
-        <input type="radio" name={`${name}-${file.id}`} value={option} checked={value === option}
+        <input type="radio" required name={`${name}-${file.id}`} value={option} checked={value === option}
           onChange={() => onSelect(option)} />{options[option]}
       </label>
     )}</div>

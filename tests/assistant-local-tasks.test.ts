@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { answerLocalPreparationQuestion as answer, readNumber } from "../lib/assistant/local-conversation";
+import { translateTripStatement } from "../lib/assistant/trip-wording";
 
 test("local arithmetic and trip budgets support everyday amounts and updated durations", () => {
   assert.equal(readNumber("一万二千五百零五"), 12505);
@@ -38,6 +39,41 @@ test("unknown or negated arrangements remain placeholders", () => {
   assert.match(letter, /accommodation arrangements/);
   assert.match(letter, /Explain who will pay/);
   assert.doesNotMatch(letter, /will stay with me|I will pay/);
+});
+
+test("itinerary outlines keep the stated destination, number of days, purpose and pace", () => {
+  const business = answer("我要去阿德莱德参加展会三天，请帮我安排行程。");
+  assert.equal(business?.kind, "itinerary");
+  assert.match(business.text, /阿德莱德3 天行程示例/);
+  assert.match(business.text, /第 2 天.+商务拜访/);
+  assert.match(business.text, /第 3 天/);
+  const family = answer("想去墨尔本探亲一天，请给我一个轻松的行程建议。");
+  assert.match(family!.text, /亲友/);
+  assert.match(family!.text, /休息时间/);
+  assert.doesNotMatch(family!.text, /第 2 天/);
+  assert.equal(answer("我去珀斯两天，想知道怎么安排体检？"), null);
+});
+
+test("English wording preserves the traveller, relationship, intention, duration and payer", () => {
+  assert.equal(answer("请翻译成英文：我们计划到凯恩斯看望我的弟弟，一共住二十一天。")?.text,
+    "We plan to visit my younger brother in Cairns. We plan to stay for 21 days in total.");
+  assert.equal(translateTripStatement("「我在堪培拉出席行业会议」用英语怎么说？"),
+    "I am attending an industry conference in Canberra.");
+  assert.equal(translateTripStatement("请将我们会去墨尔本参加展会，共停留一周翻译成英文"),
+    "We will attend a trade fair in Melbourne. We will stay for 1 week in total.");
+  assert.equal(translateTripStatement('把“我的雇主将支付往返机票和住宿费”译成英语。'),
+    "My employer will cover the round-trip airfare and accommodation.");
+  assert.equal(translateTripStatement('请把“交通费由我们的公司负责支付”翻译成英文'),
+    "Our company will cover transport.");
+});
+
+test("partial, negated, past-tense and ambiguous statements do not get a guessed translation", () => {
+  for (const source of ["住宿费不由我承担", "我不会去澳洲参加会议", "我们已经在珀斯参加了展会",
+    "我去墨尔本参加展会，可能延长两天", "我在悉尼看望她", "交通费由她承担", "停留两晚",
+    "我的父母会支付我妹妹的机票", "我到constructor探望父母", "constructor由我承担"]) {
+    assert.equal(translateTripStatement(`请把“${source}”翻译成英文。`), null, source);
+  }
+  assert.equal(translateTripStatement("请将“住宿费由我承担”翻译成英文并公证。"), null);
 });
 
 test("itemised daily expenses show the remaining budget or shortfall and preserve currency", () => {

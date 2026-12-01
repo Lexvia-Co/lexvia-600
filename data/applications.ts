@@ -1,17 +1,17 @@
 import "server-only";
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { getDatabase } from "../lib/neon/database";
 import { emptyAnswers, GUIDE_VERSION, normalizeAnswers, type Answers, type Step, type TemplateKind } from "../lib/workspace/model";
-import type { TripPurpose } from "../lib/workspace/draft-start";
+import type { RegistrationMode, TripPurpose } from "../lib/workspace/draft-start";
 import { invalidateChangedWording, type EnglishWording } from "../lib/workspace/handoff";
-import { applicantDetails, applications, documents, evidenceItems, type SavedTemplate } from "../src/db/schema";
+import { applicantDetails, applicationAccounts, applications, documents, evidenceItems, type SavedTemplate } from "../src/db/schema";
 import { discardApplication, lockApplication, newExpiry, ownedDraft, validId, WorkspaceError } from "./workspace-state";
 export { WorkspaceError } from "./workspace-state";
 
 const summary = {
   id: applications.id, revision: applications.revision, lastStep: applications.lastStep,
   createdAt: applications.createdAt, updatedAt: applications.updatedAt, expiresAt: applications.expiresAt,
-  guideVersion: applications.guideVersion,
+  guideVersion: applications.guideVersion, age: applications.age, travellerCount: applications.travellerCount,
 };
 const fileSummary = {
   id: documents.id, evidenceKey: documents.evidenceKey, kind: documents.kind, originalId: documents.originalId,
@@ -20,16 +20,26 @@ const fileSummary = {
   referenceOnly: documents.referenceOnly,
 };
 
+const accountApplication = and(eq(applicationAccounts.applicationId, applications.id), eq(applicationAccounts.ownerId, applications.ownerId));
+
+export async function getApplicationAccount(ownerId: string) {
+  const [account] = await getDatabase().select({ applicationId: applicationAccounts.applicationId,
+    accountType: applicationAccounts.accountType }).from(applicationAccounts).where(eq(applicationAccounts.ownerId, ownerId));
+  return account ?? null;
+}
+
 export async function listApplications(ownerId: string) {
   const rows = await getDatabase().select({
-    ...summary, answers: applicantDetails.answers,
+    ...summary, accountType: applicationAccounts.accountType, answers: applicantDetails.answers,
   }).from(applications)
+    .innerJoin(applicationAccounts, accountApplication)
     .leftJoin(applicantDetails, and(eq(applicantDetails.applicationId, applications.id),
       eq(applicantDetails.ownerId, applications.ownerId)))
-    .where(and(eq(applications.ownerId, ownerId), gt(applications.expiresAt, new Date())))
-    .orderBy(desc(applications.updatedAt));
+    .where(eq(applications.ownerId, ownerId));
+  const now = Date.now();
   return rows.map(({ answers, ...draft }) => ({
     ...draft,
+    expired: draft.expiresAt.getTime() <= now,
     purpose: answers?.purpose ?? "",
     arrivalDate: answers?.arrivalDate ?? "",
     departureDate: answers?.departureDate ?? "",
@@ -39,8 +49,10 @@ export async function listApplications(ownerId: string) {
 export async function getApplication(ownerId: string, id: string) {
   if (!validId(id)) return null;
   return getDatabase().transaction(async tx => {
-    const [draft] = await tx.select({ ...summary, templates: applications.templates }).from(applications)
-      .where(and(ownedDraft(ownerId, id), gt(applications.expiresAt, new Date()))).for("share");
+    const [draft] = await tx.select({ ...summary, accountType: applicationAccounts.accountType, templates: applications.templates })
+      .from(applications).innerJoin(applicationAccounts, accountApplication)
+      .where(and(eq(applications.id, id), eq(applications.ownerId, ownerId), gt(applications.expiresAt, new Date())))
+      .for("share", { of: applications });
     if (!draft || draft.expiresAt.getTime() <= Date.now()) return null;
     const [details] = await tx.select({ answers: applicantDetails.answers, englishWording: applicantDetails.englishWording }).from(applicantDetails)
       .where(and(eq(applicantDetails.applicationId, id), eq(applicantDetails.ownerId, ownerId)));
@@ -55,12 +67,26 @@ export async function getApplication(ownerId: string, id: string) {
 export type ApplicationDetail = NonNullable<Awaited<ReturnType<typeof getApplication>>>;
 export type ApplicationSummary = Awaited<ReturnType<typeof listApplications>>[number];
 
-export async function createApplication(ownerId: string, purpose: TripPurpose | "" = "") {
+export type ApplicationRegistration = {
+  accountType: RegistrationMode; purpose?: TripPurpose; age: number | null; travellerCount: number | null;
+};
+
+export async function createApplication(ownerId: string, input: ApplicationRegistration) {
   return getDatabase().transaction(async tx => {
-    const [row] = await tx.insert(applications).values({ ownerId, guideVersion: GUIDE_VERSION,
-      expiresAt: newExpiry(new Date()) }).returning({ id: applications.id });
-    await tx.insert(applicantDetails).values({ ownerId, applicationId: row.id, answers: { ...emptyAnswers(), purpose } });
-    return row.id;
+    const scope = eq(applicationAccounts.ownerId, ownerId);
+    await tx.insert(applicationAccounts).values({ ownerId, accountType: input.accountType }).onConflictDoNothing();
+    const [account] = await tx.select().from(applicationAccounts).where(scope).for("update");
+    if (account.applicationId) {
+      const draft = await lockApplication(tx, ownerId, account.applicationId);
+      return { id: draft.id, lastStep: draft.lastStep };
+    }
+    const createdAt = new Date();
+    const [draft] = await tx.insert(applications).values({ ownerId, guideVersion: GUIDE_VERSION, age: input.age,
+      travellerCount: input.travellerCount, createdAt, updatedAt: createdAt, expiresAt: newExpiry(createdAt) })
+      .returning({ id: applications.id, lastStep: applications.lastStep });
+    await tx.insert(applicantDetails).values({ ownerId, applicationId: draft.id, answers: { ...emptyAnswers(), purpose: input.purpose ?? "" } });
+    await tx.update(applicationAccounts).set({ applicationId: draft.id }).where(scope);
+    return draft;
   });
 }
 
@@ -93,25 +119,27 @@ export async function saveApplication(ownerId: string, id: string, revision: num
     const now = new Date();
     const [changed] = await tx.update(applications).set({
       lastStep: changes.lastStep, templates: { ...draft.templates, ...changes.templates },
-      revision: revision + 1, updatedAt: now, expiresAt: newExpiry(now),
+      revision: revision + 1, updatedAt: now,
     }).where(ownedDraft(ownerId, id)).returning(summary);
     return changed;
   });
 }
 
-export async function renewApplication(ownerId: string, id: string) {
+export async function resumeApplication(ownerId: string, id: string) {
   return getDatabase().transaction(async tx => {
-    await lockApplication(tx, ownerId, id);
-    const [resumed] = await tx.update(applications).set({ expiresAt: newExpiry(new Date()) })
-      .where(ownedDraft(ownerId, id))
-      .returning({ lastStep: applications.lastStep, expiresAt: applications.expiresAt });
-    return resumed;
+    const { lastStep, expiresAt } = await lockApplication(tx, ownerId, id);
+    return { lastStep, expiresAt };
   });
 }
 
 export async function deleteApplication(ownerId: string, id: string) {
   return getDatabase().transaction(async tx => {
-    await lockApplication(tx, ownerId, id);
+    if (!validId(id)) throw new WorkspaceError("unavailable");
+    const [account] = await tx.select({ id: applicationAccounts.applicationId }).from(applicationAccounts)
+      .where(and(eq(applicationAccounts.ownerId, ownerId), eq(applicationAccounts.applicationId, id))).for("update");
+    if (!account) throw new WorkspaceError("unavailable");
+    // Serialize with outstanding file writes. Expired data can still be explicitly removed by its owner.
+    await tx.select({ id: applications.id }).from(applications).where(ownedDraft(ownerId, id)).for("update");
     await discardApplication(tx, ownerId, id);
   });
 }

@@ -9,6 +9,18 @@ const afterApply = "https://immi.homeaffairs.gov.au/help-support/applying-online
 
 export const additionalSources: readonly ReviewedPassage[] = [
   {
+    id: "workspace.accounts", question: "在 VBER 应该注册哪种账号？",
+    answer: "可以选择个人账号、家庭账号或团体账号。在首页申请指南填写年龄、同行人数和赴澳目的后，会看到适合这次行程的账号建议，你也可以自行更改。每个账号可以准备一份申请。",
+    source: "/#guide", publisher: "VBER", sourceSection: "首页申请指南 · 选择账号", reviewed: "2026-12-01", kind: "guide",
+    step: "identity", anchor: "givenNames", action: "填写个人信息", keywords: ["哪个账号", "哪种账号", "用什么账号", "推荐账号", "账号类型", "个人账号", "团体账号", "家庭账号", "注册账号", "几份申请", "第二份申请", "多个申请"],
+  },
+  {
+    id: "visit.business", question: "赴澳参加商务会议可以整理哪些材料？",
+    answer: "在「赴澳安排」选择「商业」，在「证明材料」整理与活动有关的文件，例如主办方邀请函、会议报名确认或单位出差说明。正式申请时，请按 Business Visitor stream 对商务访问活动的说明和你在 ImmiAccount 看到的清单填写。",
+    source: OFFICIAL.business, sourceSection: "Business Visitor stream · Business visitor documents", reviewed: "2026-12-01", kind: "guide",
+    step: "visit", anchor: "purpose", action: "填写商务访问安排", keywords: ["商业", "商务", "商务访问", "会议报名", "商务会议", "商务考察", "商务邀请", "展会", "贸易展", "business visitor"],
+  },
+  {
     id: "evidence.translator", question: "在中国找人翻译，需要提供哪些译者信息？",
     answer: "在澳大利亚境外翻译时，请译者用英文写上全名、地址、电话号码，以及所译语言的资质和经验。在澳大利亚境内翻译时，请填写译者的 NAATI practitioner number。申请中同时附上原件和英文译本。",
     source: OFFICIAL.stream, sourceSection: "Gather your documents · Translate", reviewed: checked, kind: "guide", ...evidence,
@@ -53,7 +65,7 @@ export const additionalSources: readonly ReviewedPassage[] = [
   },
   {
     id: "general.children", question: "孩子的访客签证材料从哪里开始看？",
-    answer: "VBER 的草稿供成年人准备自己的申请。未满 18 岁的申请人需要额外文件，具体取决于监护和同行安排。先查看 Home Affairs 的未成年人申请说明及个人材料清单。",
+    answer: "未满 18 岁的申请人需要额外文件，具体取决于监护和同行安排。先查看 Home Affairs 的未成年人申请说明及个人材料清单。",
     source: OFFICIAL.visitor, sourceSection: "Applications for children", reviewed: checked, kind: "guide", ...evidence,
     keywords: ["未成年", "儿童", "小朋友", "小孩", "孩子", "监护人", "父母同意", "未满18", "未满十八"],
   },
@@ -77,7 +89,7 @@ export const additionalSources: readonly ReviewedPassage[] = [
   },
   {
     id: "aftercare.correction", question: "正式递交后发现答案填错了怎么办？",
-    answer: "请尽快在 ImmiAccount 打开已递交的申请，选择 Update details，再选 Notification of incorrect answer(s)，按提示更正。只改 VBER 草稿不会更新已递交给 Home Affairs 的答案。",
+    answer: "请尽快在 ImmiAccount 打开已递交的申请，选择 Update details，再选 Notification of incorrect answer(s)，按提示更正。只改 VBER 申请不会更新已递交给 Home Affairs 的答案。",
     source: afterApply, sourceSection: "Tell us if you made a mistake", reviewed: checked, kind: "guide", ...aftercare,
     keywords: ["填错了", "写错了", "信息有误", "错误答案", "递交后更正", "提交后更正", "提交后改", "递交后改", "incorrect answer"],
   },
@@ -91,13 +103,13 @@ export const additionalSources: readonly ReviewedPassage[] = [
   {
     id: "workspace.bundle", question: "VBER 下载的材料包里有什么？",
     answer: "在「核对与递交」选好需要的文件后，下载的材料包包含这些文件和一份双语目录。解压后可以按目录找原件和对应的英文译本，再到 ImmiAccount 按清单逐份上传。",
-    source: "/guide#workspace-help", publisher: "VBER", sourceSection: "申请指南 · 下载材料和双语目录", reviewed: checked, kind: "guide",
+    source: "/#workspace-help", publisher: "VBER", sourceSection: "申请指南 · 下载材料和双语目录", reviewed: checked, kind: "guide",
     step: "review", anchor: "handoff", action: "打开双语递交材料包", keywords: ["双语目录", "材料包里有什么", "压缩包包含", "材料包里有哪些", "只导出选中的", "选择哪些文件下载"],
   },
   {
-    id: "workspace.retention", question: "VBER 的草稿能保留多久、怎样继续准备？",
-    answer: "草稿和文件保留 90 天。从「我的草稿」继续填写，或在草稿中保存修改后，保留期会延长至此后的 90 天。也可以在「我的草稿」删除不再需要的草稿。",
-    source: "/guide#workspace-help", publisher: "VBER", sourceSection: "申请指南 · 准备与递交", reviewed: checked, kind: "guide",
-    step: "identity", anchor: "givenNames", action: "打开个人信息", keywords: ["保留多久", "保管多久", "九十天", "90天", "续期", "删除草稿", "草稿过期", "继续草稿", "草稿保留", "保存多久"],
+    id: "workspace.retention", question: "VBER 的申请能保留多久、怎样继续准备？",
+    answer: "每个账号可以准备一份申请，自创建起有效期为 30 天。请在「我的申请」中查看到期日期，并在到期前下载所需材料。申请到期后，用户资料仍会保留。",
+    source: "/#workspace-help", publisher: "VBER", sourceSection: "申请指南 · 准备与递交", reviewed: "2026-12-01", kind: "guide",
+    step: "identity", anchor: "givenNames", action: "打开个人信息", keywords: ["保留多久", "保管多久", "三十天", "30天", "续期", "删除申请", "申请过期", "继续申请", "申请保留", "保存多久"],
   },
 ];

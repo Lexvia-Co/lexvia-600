@@ -24,8 +24,8 @@ function failure(operation: FileOperation, error: unknown): ActionFailure {
     recordFileFailure(operation, error.code);
     const messages = {
       invalid: "没能识别这个文件。请检查文件名和格式，再选一次。",
-      quota: "这份草稿已达到文件数量或容量上限。请先移除不需要的文件。",
-      unavailable: "找不到这份草稿或文件。请回到「我的草稿」查看。",
+      quota: "这份申请已达到文件数量或容量上限。请先移除不需要的文件。",
+      unavailable: "找不到这份申请或文件。请回到「我的申请」查看。",
       conflict: "文件信息已更新。请重新选择文件。",
     };
     return { ok: false, message: messages[error.code], retryable: error.code === "quota" };

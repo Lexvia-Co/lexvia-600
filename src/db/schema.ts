@@ -3,6 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Answers, Step, TemplateKind } from "../../lib/workspace/model";
 import type { EnglishWording } from "../../lib/workspace/handoff";
+import type { RegistrationMode } from "../../lib/workspace/draft-start";
 import type { DocumentLanguage, DocumentUse, FileInspection } from "../../lib/workspace/document-checks";
 
 export const usersTable = pgTable("users", {
@@ -23,17 +24,26 @@ const time = (name: string) => timestamp(name, { withTimezone: true });
 export const applications = pgTable("applications", {
   id: uuid().primaryKey().defaultRandom(),
   ownerId: text("owner_id").notNull(),
+  age: integer(),
+  travellerCount: integer("traveller_count"),
   guideVersion: text("guide_version").notNull(),
   lastStep: text("last_step").$type<Step>().notNull().default("identity"),
   revision: integer().notNull().default(1),
   templates: jsonb().$type<Partial<Record<TemplateKind, SavedTemplate>>>().notNull().default({}),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-  expiresAt: time("expires_at").notNull(),
+  expiresAt: time("access_expires_at").notNull(),
 }, table => [
   index("applications_owner_idx").on(table.ownerId, table.updatedAt),
   index("applications_expiry_idx").on(table.expiresAt),
 ]);
+
+// A single account slot survives deletion of its current application.
+export const applicationAccounts = pgTable("application_accounts", {
+  ownerId: text("owner_id").primaryKey(),
+  accountType: text("account_type").$type<RegistrationMode>().notNull(),
+  applicationId: uuid("application_id").unique().references(() => applications.id, { onDelete: "set null" }),
+});
 
 export const applicantDetails = pgTable("applicant_details", {
   applicationId: uuid("application_id").primaryKey().references(() => applications.id, { onDelete: "cascade" }),

@@ -6,7 +6,7 @@ import type { FileInspection } from "../lib/workspace/document-checks";
 import { documentMedia, validEvidenceChange, validFileName, validFileSize, type EvidenceDetailsChange } from "../lib/workspace/storage-policy";
 import { applications, documents, storageCleanup } from "../src/db/schema";
 import {
-  discardApplication, discardDocuments, enqueueCleanup, lockApplication, newExpiry, ownedDraft,
+  discardDocuments, enqueueCleanup, lockApplication, ownedDraft,
   RESERVATION_LIFETIME, validId, WorkspaceError, type WorkspaceTransaction,
 } from "./workspace-state";
 
@@ -34,9 +34,8 @@ const recordScope = (ownerId: string, draftId: string, id: string) =>
   and(fileScope(ownerId, draftId), eq(documents.id, id));
 const expired = (createdAt: Date) => createdAt.getTime() + RESERVATION_LIFETIME <= Date.now();
 
-async function refreshExpiry(tx: WorkspaceTransaction, ownerId: string, draftId: string) {
-  const now = new Date();
-  await tx.update(applications).set({ updatedAt: now, expiresAt: newExpiry(now) }).where(ownedDraft(ownerId, draftId));
+async function markUpdated(tx: WorkspaceTransaction, ownerId: string, draftId: string) {
+  await tx.update(applications).set({ updatedAt: new Date() }).where(ownedDraft(ownerId, draftId));
 }
 
 export async function reserveUpload(ownerId: string, draftId: string, input: UploadInput) {
@@ -101,7 +100,7 @@ export async function finalizeUpload(
     if (draft.expiresAt.getTime() <= Date.now() || expired(row.createdAt)) throw new WorkspaceError("unavailable");
     await tx.update(documents).set({ state: "ready", fileInspection }).where(scope);
     await enqueueCleanup(tx, [documentId], ["staging"]);
-    await refreshExpiry(tx, ownerId, draftId);
+    await markUpdated(tx, ownerId, draftId);
   });
 }
 
@@ -115,7 +114,7 @@ export async function updateDocumentDetails(ownerId: string, draftId: string, do
     if ("language" in change && row.kind !== "original") throw new WorkspaceError("invalid");
     if ("intendedUse" in change && (row.kind !== "original" || row.mediaType === "application/pdf")) throw new WorkspaceError("invalid");
     await tx.update(documents).set(change).where(scope);
-    await refreshExpiry(tx, ownerId, draftId);
+    await markUpdated(tx, ownerId, draftId);
   });
 }
 
@@ -132,7 +131,7 @@ export async function inspectDocumentFile(
     const scope = and(recordScope(ownerId, draftId, documentId), eq(documents.state, "ready"));
     const [saved] = await tx.update(documents).set({ fileInspection }).where(scope).returning({ id: documents.id });
     if (!saved) throw new WorkspaceError("unavailable");
-    await refreshExpiry(tx, ownerId, draftId);
+    await markUpdated(tx, ownerId, draftId);
   });
 }
 
@@ -146,7 +145,7 @@ export async function removeDocument(ownerId: string, draftId: string, documentI
     const translations = await tx.select({ id: documents.id }).from(documents)
       .where(and(fileScope(ownerId, draftId), eq(documents.originalId, documentId)));
     await discardDocuments(tx, ownerId, draftId, [documentId, ...translations.map(file => file.id)]);
-    await refreshExpiry(tx, ownerId, draftId);
+    await markUpdated(tx, ownerId, draftId);
   });
 }
 
@@ -162,13 +161,6 @@ export async function discardPendingUpload(ownerId: string, draftId: string, doc
 
 async function expireReservations(limit: number) {
   const db = getDatabase();
-  const expiredDrafts = await db.transaction(async tx => {
-    const drafts = await tx.select({ id: applications.id, ownerId: applications.ownerId }).from(applications)
-      .where(lte(applications.expiresAt, new Date())).orderBy(asc(applications.expiresAt))
-      .limit(limit).for("update", { skipLocked: true });
-    for (const draft of drafts) await discardApplication(tx, draft.ownerId, draft.id);
-    return drafts.length;
-  });
   const cutoff = new Date(Date.now() - RESERVATION_LIFETIME);
   const pending = await db.select({ id: documents.id, draftId: documents.applicationId, ownerId: documents.ownerId })
     .from(documents).where(and(eq(documents.state, "pending"), lte(documents.createdAt, cutoff)))
@@ -177,7 +169,7 @@ async function expireReservations(limit: number) {
   for (const row of pending) {
     const discarded = await db.transaction(async tx => {
       const [draft] = await tx.select({ id: applications.id }).from(applications)
-        .where(ownedDraft(row.ownerId, row.draftId)).for("update", { skipLocked: true });
+        .where(and(eq(applications.id, row.draftId), eq(applications.ownerId, row.ownerId))).for("update", { skipLocked: true });
       if (!draft) return false;
       const [stale] = await tx.select({ id: documents.id }).from(documents)
         .where(and(recordScope(row.ownerId, row.draftId, row.id), eq(documents.state, "pending"), lte(documents.createdAt, cutoff)));
@@ -187,7 +179,7 @@ async function expireReservations(limit: number) {
     });
     if (discarded) abandonedUploads++;
   }
-  return { expiredDrafts, abandonedUploads };
+  return { abandonedUploads };
 }
 
 export async function runStorageCleanup(remove: (id: string, kind: "staging" | "final") => Promise<void>, limit = 100) {

@@ -2,7 +2,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { EVIDENCE_LABELS, evidenceFor, type Answers } from "@/lib/workspace/model";
 import type { EvidenceFile } from "@/lib/workspace/storage-policy";
-import { DOCUMENT_CHECK_GUIDANCE, documentIssues, isReferenceFile } from "@/lib/workspace/document-checks";
+import { documentIssues, isReferenceFile } from "@/lib/workspace/document-checks";
 import { EvidenceFiles } from "./evidence-files";
 import type { FileQueueState } from "./evidence-upload-queue";
 
@@ -42,21 +42,19 @@ export function EvidenceChecklist({ applicationId, answers, files, notes, onChan
         <Textarea id={`note-${key}`} name={`note-${key}`} rows={2}
           aria-describedby={`note-help-${key}`} value={notes[key] ?? ""} maxLength={4000}
           onChange={(e) => onChange(key, e.target.value)} />
-        <FieldDescription id={`note-help-${key}`}>可以记下还缺什么，以及打算什么时候补上。写好后点「保存草稿」。</FieldDescription>
+        <FieldDescription id={`note-help-${key}`}>可以记下还缺什么，以及打算什么时候补上。写好后点「保存申请」。</FieldDescription>
       </Field>
     </>;
   }
   return <div className="workspace-stack">
     <div className="grid gap-2">
       <p>上传后，VBER 会检查文件能否读取、大小是否合适、PDF 是否受保护，以及非英文原件是否配有英文译本。递交时，请按你在 ImmiAccount 看到的清单上传材料。</p>
-      <p className="workspace-meta">Home Affairs 指引 · <a href={DOCUMENT_CHECK_GUIDANCE.attachments}>附件大小与格式</a> · <a href={DOCUMENT_CHECK_GUIDANCE.translations}>英文译本要求</a>（核对日期：{DOCUMENT_CHECK_GUIDANCE.reviewed}）</p>
     </div>
-    <p className="workspace-meta">文件保存在这份草稿里，保留至 {expiry}。继续准备或保存修改后，会再保留 90 天。你可以单独移除文件，也可以在「我的草稿」删除整份草稿。</p>
+    <p className="workspace-meta">这份申请将于 {expiry} 到期。请在到期前下载需要的文件。</p>
     <p className="workspace-progress-label">共 {rules.length} 项材料 · {withFiles} 项已有文件 · {notesOnly} 项仅有说明</p>
     {rules.map((rule) => <details className="workspace-item" key={rule.key}>
       <summary id={`evidence-${rule.key}`}>{rule.title}<span className="workspace-meta">{evidenceStatus(files[rule.key], notes[rule.key])}</span></summary>
       <div className="workspace-stack"><p>{rule.description}</p>
-        <p className="workspace-meta"><a href={rule.source}>Home Affairs 指引</a></p>
         {contents(rule.key)}
       </div>
     </details>)}

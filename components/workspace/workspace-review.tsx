@@ -81,7 +81,7 @@ export function WorkspaceReview({ applicationId, answers, files, notes, template
       </div>)}
     </section>
     <EvidenceExport applicationId={applicationId} files={files} />
-    <section className="workspace-review-section"><div className="workspace-section-heading"><h2>文书草稿</h2>
+    <section className="workspace-review-section"><div className="workspace-section-heading"><h2>申请文书</h2>
       <Button id="review-templates" type="button" variant="link" className="no-print" onClick={() => onEdit("templates")}>修改文书</Button></div>
       {savedTemplates.length ? savedTemplates.map(([key, entry]) => {
         const kind = key as TemplateKind;
@@ -98,7 +98,7 @@ export function WorkspaceReview({ applicationId, answers, files, notes, template
       }) : <p>尚未选用文书模板。</p>}
     </section>
     <section className="workspace-notice no-print"><h2>递交申请</h2>
-      <p>打开 ImmiAccount，按里面的清单填写答案、上传文件，再缴费递交。回来后，你还可以修改这份草稿。</p>
+      <p>打开 ImmiAccount，按里面的清单填写答案、上传文件，再缴费递交。回来后，你还可以修改这份申请。</p>
       <div className="workspace-actions">
         <Button type="button" variant="outline" onClick={() => window.print()}>打印准备摘要</Button>
         <Button asChild><a href={OFFICIAL.immi} target="_blank" rel="noreferrer">前往 ImmiAccount</a></Button>
@@ -115,7 +115,6 @@ export function Aftercare() {
     <section><h2>收到决定</h2><p>阅读决定通知。如获签，请核对准签信中列出的有效期、可停留时间及签证条件。</p></section>
     <div className="workspace-actions">
       <Button asChild><a id="aftercare-immi" href={OFFICIAL.immi}>前往 ImmiAccount</a></Button>
-      <Button asChild variant="outline"><a href="https://immi.homeaffairs.gov.au/help-support/applying-online-or-on-paper/online/after-you-apply">查看 Home Affairs 递交后指引</a></Button>
     </div>
   </div>;
 }

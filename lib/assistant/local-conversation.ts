@@ -1,34 +1,38 @@
+import { numberPattern, readNumber } from "./quantity";
+import { translateTripStatement } from "./trip-wording";
+export { numberPattern, readNumber } from "./quantity";
+
 // These tasks work without a provider. Only user-stated facts can fill a letter.
 export type PublicTurn = { question: string; answer: string };
-type LocalAnswer = { kind: "calculation" | "letter" | "checklist"; text: string; passageIds: string[] };
-
-const chineseDigits = "零一二三四五六七八九";
-export const numberPattern = "(?:\\d[\\d,]*(?:\\.\\d+)?[千万]?|[零〇一二两三四五六七八九十百千万]+)";
-
-export function readNumber(value: string): number {
-  const normalized = value.replaceAll(",", "").replaceAll("两", "二").replaceAll("〇", "零");
-  if (/^\d/.test(normalized)) {
-    const unit = normalized.at(-1);
-    return parseFloat(normalized) * (unit === "万" ? 10_000 : unit === "千" ? 1000 : 1);
-  }
-  if (!/[十百千万]/.test(normalized)) return Number([...normalized].map(d => chineseDigits.indexOf(d)).join(""));
-  let total = 0;
-  let section = 0;
-  let digit = 0;
-  for (const c of normalized) {
-    if (c === "万") {
-      total += (section + digit) * 10_000;
-      section = digit = 0;
-    } else if ("十百千".includes(c)) {
-      section += (digit || 1) * ({ 十: 10, 百: 100, 千: 1000 }[c] ?? 1);
-      digit = 0;
-    } else digit = chineseDigits.indexOf(c);
-  }
-  return total + section + digit;
-}
+type LocalAnswer = { kind: "calculation" | "letter" | "checklist" | "itinerary" | "translation"; text: string; passageIds: string[] };
 
 const money = new RegExp(`(${numberPattern})\\s*(澳元|澳币|澳幣|人民币|美元|AUD|CNY|RMB|USD)`, "gi");
 const duration = new RegExp(`(${numberPattern})\\s*个?(星期|周|週|晚上?|夜|天|日)`, "g");
+
+export function suggestItinerary(question: string): string | null {
+  if (!/(?:帮|想|请|给|怎么|怎样|如何|能否|可以).{0,22}(?:安排|规划|行程单|行程建议)|(?:行程|路线).{0,4}(?:怎么|怎样|如何)排|怎么(?:玩|游览)/u.test(question)) return null;
+  if (/证明|签证|要求|材料|递交|翻译|英文|实际预订|预算|费用|航班号|酒店名|体检|生物识别/u.test(question)) return null;
+  const cities = [...new Set(question.match(/悉尼|墨尔本|布里斯班|珀斯|阿德莱德|堪培拉|黄金海岸|凯恩斯|达尔文|霍巴特/gu) ?? [])];
+  const spans = [...question.matchAll(duration)];
+  if (!cities.length || spans.length !== 1 || /晚|夜/.test(spans[0][2])) return null;
+  const days = readNumber(spans[0][1]) * (/周|週|星期/.test(spans[0][2]) ? 7 : 1);
+  if (!Number.isSafeInteger(days) || days < 1) return null;
+  const business = /商业|商务|参会|展会|会议|洽谈/u.test(question);
+  const family = /探亲|探望|探访亲友/u.test(question);
+  const rest = /宽松|轻松|长辈|老人|孩子|休息|慢慢/u.test(question);
+  const activity = business ? "按实际预约安排会议或展会，给会场之间的交通留出时间"
+    : family ? "和亲友约好见面时间，在住处附近一起用餐或散步"
+    : "选一个想去的街区，上午步行游览，午餐后在附近休息";
+  const first = `第 1 天 · ${cities[0]}：${activity}。`;
+  const plan = [first];
+  if (days > 2) {
+    const range = days === 3 ? "第 2 天" : `第 2 至 ${days - 1} 天`;
+    plan.push(`${range} · ${business ? "按活动日程安排商务拜访，记录每天的地点和联系人" : family ? "和亲友商量当天的活动，并记下住宿地点" : "每天选一处主要景点，把同一区域的其他活动排在一起"}。`);
+  }
+  if (days > 1) plan.push(`第 ${days} 天 · ${cities.at(-1)}：上午可在住处附近活动，按实际返程时间安排取行李和交通。`);
+  if (rest) plan.push("每天午后留一段休息时间，其他活动可按同行人的体力调整。");
+  return `${cities.join("、")}${days} 天行程示例\n\n${plan.join("\n")}\n\n填写申请时，请用自己的实际计划替换示例。`;
+}
 
 function lastQuantity(text: string, pattern: RegExp) {
   const hit = [...text.matchAll(pattern)].at(-1);
@@ -142,8 +146,12 @@ function invitation(text: string, compact: boolean): string {
 // The passage IDs link the rendered answer to the relevant sections of the official source.
 export function answerLocalPreparationQuestion(question: string, history: readonly PublicTurn[] = []): LocalAnswer | null {
   const current = question.normalize("NFKC").trim();
+  const english = translateTripStatement(current);
+  if (english) return { kind: "translation", text: english, passageIds: [] };
   const result = calculations(current, history);
   if (result) return { kind: "calculation", text: result, passageIds: [] };
+  const itinerary = suggestItinerary(current);
+  if (itinerary) return { kind: "itinerary", text: itinerary, passageIds: [] };
   const past = history.slice(-4).map(turn => turn.question.normalize("NFKC")).join("\n");
   const facts = [past, current].join("\n");
   const compact = /缩短|简短|精简|改短|短一点|短一些|压缩|三(?:个)?(?:英文)?句/.test(current);

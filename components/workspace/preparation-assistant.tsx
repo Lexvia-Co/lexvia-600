@@ -19,14 +19,14 @@ import styles from "./preparation-assistant.module.css";
 
 const passagesById = new Map(reviewedPassages.map(passage => [passage.id, passage]));
 const generalStarters = ["怎样开始准备澳大利亚访客签证？", "需要准备哪些材料？", "中文材料需要翻译吗？"];
-const draftStarters = ["我的草稿还有哪些项目没填？", "我已经上传了哪些材料？", "我填写的抵澳日期是什么？"];
+const draftStarters = ["我的申请还有哪些项目没填？", "我已经上传了哪些材料？", "我填写的抵澳日期是什么？"];
 const guideLabels = {
   clarify: "你想了解哪份材料，或哪一个准备步骤？",
   library: "现有资料不足以回答这个问题。",
   unavailable: "OpenAI 暂时无法回复，请稍后再试。",
   invalid: "请把问题写得具体一些，再试一次。",
-  "open-draft": "请在「我的草稿」中打开想查询的申请，再问我这份草稿的填写情况。",
-  "draft-tools": "请说明你想核对草稿中的哪一项。",
+  "open-draft": "请先打开「我的申请」，再问我已填写的内容。",
+  "draft-tools": "请说明你想核对申请中的哪一项。",
 };
 
 function ChatIcon() {
@@ -42,8 +42,9 @@ function GuideAnswer({ result, draft, onNavigate }: {
   const passages = result.passageIds.flatMap(id => passagesById.get(id) ?? []);
   function source(passage: ReviewedPassage) {
     return <div className={styles.sources}>
-      <a href={passage.source} target="_blank" rel="noreferrer">{passage.publisher ?? "Home Affairs"} · {passage.sourceSection}</a>
-      <span>核对日期 <time dateTime={passage.reviewed}>{passage.reviewed}</time></span>
+      {passage.publisher === "VBER" || passage.kind !== "guide" || passage.id === "aftercare.vevo"
+        ? <a href={passage.source} target="_blank" rel="noreferrer">{passage.publisher ?? "Home Affairs"} · {passage.sourceSection}</a>
+        : <span>Home Affairs · {passage.sourceSection}</span>}
       {draft && passage.kind !== "referral" && <Link prefetch={false}
         href={`/applications/${draft.draftId}/${passage.step}#${passage.anchor}`} onClick={() => {
           onNavigate();
@@ -67,7 +68,7 @@ function GuideAnswer({ result, draft, onNavigate }: {
   }
   const notice = result.kind === "quota" ? assistantQuotaMessage(result.quota) : result.clarification ?? guideLabels[result.kind];
   return <><p>{notice}</p>
-    {result.kind === "open-draft" && <Link href="/applications" className="text-link" onClick={onNavigate}>打开我的草稿</Link>}
+    {result.kind === "open-draft" && <Link href="/applications" className="text-link" onClick={onNavigate}>打开我的申请</Link>}
     {passages.map(passage => <details className={styles.topic} key={passage.id}>
       <summary>{passage.question}</summary>
       <p>{passage.answer}</p>{source(passage)}
@@ -107,7 +108,7 @@ export function PreparationAssistant({ draft, generalConversation }: { draft: As
         <header className={styles.header}>
           <div>
             <h2 id={id + "-title"} ref={heading} tabIndex={-1}>申请准备助手</h2>
-            <p id={id + "-context"}>{draft ? "当前草稿 · " + STEP_LABELS[draft.step] : "访客签证 · 通用指引"}</p>
+            <p id={id + "-context"}>{draft ? "当前申请 · " + STEP_LABELS[draft.step] : "访客签证 · 通用指引"}</p>
           </div>
           <div className={styles.headerActions}>
             {exchanges.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => {
@@ -119,7 +120,7 @@ export function PreparationAssistant({ draft, generalConversation }: { draft: As
           </div>
         </header>
         {!exchanges.length ? <div className={styles.starters}>
-            <p>{draft ? "你可以问这份草稿，也可以问签证准备。" : "关于申请准备，你可以这样问。"}</p>
+            <p>{draft ? "你可以查询已填写的内容，也可以询问签证准备方法。" : "关于申请准备，你可以这样问。"}</p>
             {(draft ? draftStarters : generalStarters).map(text => <Button type="button" variant="outline"
               className={styles.starter} key={text} onClick={event => {
                 (event.detail === 0 ? questionField : heading).current?.focus({ preventScroll: true });
@@ -134,7 +135,7 @@ export function PreparationAssistant({ draft, generalConversation }: { draft: As
                     <p className={styles.question}><span className="sr-only">你的问题：</span>{asked}</p>
                   </BubbleContent></Bubble></Message>
                   <Message className={styles.reply} data-result-kind={result?.kind}><MessageContent>
-                    <MessageHeader className={styles.byline}>{result?.kind === "draft" ? "草稿中已保存的信息"
+                    <MessageHeader className={styles.byline}>{result?.kind === "draft" ? "申请中已保存的信息"
                       : result?.provider ? "OpenAI · AI 回复" : sentToOpenAI ? "OpenAI" : result ? "VBER 准备助手" : "申请准备助手"}</MessageHeader>
                     <div className={styles.answer}>{!result ? <p>正在准备回复…</p> : result.kind === "draft" ? <p>{result.text}</p>
                   : <GuideAnswer result={result} draft={draft} onNavigate={() => {
@@ -148,10 +149,10 @@ export function PreparationAssistant({ draft, generalConversation }: { draft: As
           </MessageScroller>
         </MessageScrollerProvider>}
         <form onSubmit={ask} className={styles.form} aria-labelledby={id + "-title"}>
-          <FieldLabel htmlFor={id + "-question"} className="sr-only">你的问题</FieldLabel>
+          <FieldLabel htmlFor={id + "-question"} className={styles.note}>你的问题 <span aria-hidden="true">*</span></FieldLabel>
           <div className={styles.composer}>
-            <Textarea ref={questionField} id={id + "-question"} rows={1} maxLength={500} value={question}
-              aria-describedby={id + "-privacy"} placeholder={draft ? "询问这份草稿或申请准备…" : "输入关于申请准备的问题…"}
+            <Textarea ref={questionField} id={id + "-question"} required rows={1} maxLength={500} value={question}
+              aria-describedby={id + "-privacy"} placeholder={draft ? "查询已填信息或询问材料准备方法…" : "输入关于申请准备的问题…"}
               onChange={event => setQuestion(event.target.value)} onKeyDown={event => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                   event.preventDefault();
@@ -164,7 +165,7 @@ export function PreparationAssistant({ draft, generalConversation }: { draft: As
               </svg>
             </Button>
           </div>
-          <p id={id + "-privacy"} className={styles.note}>通用问题和最近三轮通用问答会脱敏后发送给 OpenAI。请勿填写证件号码或联系方式。</p>
+          <p id={id + "-privacy"} className={styles.note}>使用 OpenAI 时，你的问题和最近最多三轮通用问答会先脱敏，再发送给 OpenAI。请勿填写证件号码或联系方式。</p>
         </form>
       </Popover.Content>
     </Popover.Portal>

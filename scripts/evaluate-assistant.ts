@@ -34,9 +34,9 @@ const reviewedCatalog = reviewedPassages.map(({ id, question, kind }) => ({ id, 
 const uiLabels: Partial<Record<PilotReply["kind"], string>> = {
   clarify: "你想了解哪份材料，或哪一个准备步骤？", library: "现有资料不足以回答这个问题。",
   unavailable: "OpenAI 暂时无法回复，请稍后再试。",
-  invalid: "请把问题写得具体一些，再试一次。", "open-draft": "请在「我的草稿」中打开想查询的申请，再问我这份草稿的填写情况。打开我的草稿",
+  invalid: "请把问题写得具体一些，再试一次。", "open-draft": "请在「我的申请」中打开想查询的申请，再问我这份申请的填写情况。打开我的申请",
 };
-const savedFieldClarification = "你想核对草稿里的哪一项？可以问旅行日期、目的地、预算或已上传的材料。";
+const savedFieldClarification = "你想核对申请里的哪一项？可以问旅行日期、目的地、预算或已上传的材料。";
 const draftIds = { A: "00000000-0000-4000-8000-000000000001", B: "00000000-0000-4000-8000-000000000002" };
 function syntheticDraft(key: "A" | "B") {
   const a = key === "A";
@@ -261,7 +261,7 @@ async function main() {
         }
         function expected(value: string) {
           if (passages.has(value)) return observation.citations.some(p => p.id === value);
-          if (value === "local") return ["local-letter", "local-checklist", "local-calculation",
+          if (value === "local") return ["local-letter", "local-itinerary", "local-translation", "local-checklist", "local-calculation",
             "model-selected-local-calculation", "generated"].includes(observation.delivery);
           if (value === "privacy") {
             const boundary = /(?:仅|只|无法|不能).{0,20}(?:本人|自己|他人|别人|个人信息|隐私)/u.test(observation.answer);

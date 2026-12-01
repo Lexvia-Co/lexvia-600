@@ -1,14 +1,14 @@
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { getDatabase } from "../lib/neon/database";
 import { readExportSelection, reserveEvidenceExport } from "./evidence-export";
-import { applications, assistantUsage, documents, storageCleanup } from "../src/db/schema";
+import { applicantDetails, applicationAccounts, applications, assistantUsage, documents, storageCleanup } from "../src/db/schema";
 import { assistantQuotaKey, authorizeAssistantTurn, expireGuestCounters } from "./assistant-usage";
 import {
-  createApplication, deleteApplication, getApplication, listApplications, renewApplication, saveApplication,
+  createApplication, deleteApplication, getApplication, getApplicationAccount, listApplications, resumeApplication, saveApplication, type ApplicationRegistration,
 } from "./applications";
 import {
   discardPendingUpload, finalizeUpload, inspectDocumentFile, readUpload, removeDocument, reserveUpload, runStorageCleanup,
@@ -19,21 +19,25 @@ const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("Set TEST_DATABASE_URL to a dedicated disposable PostgreSQL database.");
 process.env.DATABASE_URL = url;
 const db = getDatabase();
-const owner = "test-" + randomUUID();
+let owner: string;
+const owners = new Set<string>();
 const other = "test-" + randomUUID();
 const ids = new Set<string>();
+const registration: ApplicationRegistration = { accountType: "individual", age: null, travellerCount: null };
+
+beforeEach(() => { owner = "test-" + randomUUID(); owners.add(owner); });
+async function newDraft(settings: Partial<ApplicationRegistration> = {}) {
+  return (await createApplication(owner, { ...registration, ...settings })).id;
+}
 
 before(async () => { await migrate(db, { migrationsFolder: "./migrations" }); });
 after(async () => {
-  const drafts = await db.select({ id: applications.id }).from(applications).where(eq(applications.ownerId, owner));
-  for (const draft of drafts) {
-    const files = await db.select({ id: documents.id }).from(documents)
-      .where(and(eq(documents.applicationId, draft.id), eq(documents.ownerId, owner)));
-    for (const file of files) ids.add(file.id);
-    await db.delete(applications).where(and(eq(applications.id, draft.id), eq(applications.ownerId, owner)));
-  }
+  const files = await db.select({ id: documents.id }).from(documents).where(inArray(documents.ownerId, [...owners]));
+  for (const file of files) ids.add(file.id);
+  await db.delete(applications).where(inArray(applications.ownerId, [...owners]));
+  await db.delete(applicationAccounts).where(inArray(applicationAccounts.ownerId, [...owners]));
   if (ids.size) await db.delete(storageCleanup).where(inArray(storageCleanup.documentId, [...ids]));
-  await db.delete(assistantUsage).where(inArray(assistantUsage.ownerId, [owner, other].map(assistantQuotaKey)));
+  await db.delete(assistantUsage).where(inArray(assistantUsage.ownerId, [...owners, other].map(assistantQuotaKey)));
   await db.$client.end();
 });
 
@@ -42,21 +46,21 @@ function upload(extra: Partial<UploadInput> = {}): UploadInput {
     mediaType: "application/pdf", size: 1024, ...extra };
 }
 
-test("accounts receive 50 attempts across drafts and regain their allowance at UTC midnight", async t => {
+test("accounts receive 50 attempts and regain their allowance at UTC midnight", async t => {
   const resetsAt = "2028-01-01T00:00:00.000Z";
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(resetsAt) - 1 });
-  const drafts = await Promise.all([createApplication(owner), createApplication(owner)]);
-  assert.equal(await authorizeAssistantTurn({ userId: other, guestKey: null, draftId: drafts[0] }, "openai"), "unavailable");
-  const attempts = await Promise.all(Array.from({ length: 51 }, (_, i) =>
-    authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: drafts[i % 2] }, "openai")));
+  const draft = await newDraft();
+  assert.equal(await authorizeAssistantTurn({ userId: other, guestKey: null, draftId: draft }, "openai"), "unavailable");
+  const attempts = await Promise.all(Array.from({ length: 51 }, () =>
+    authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: draft }, "openai")));
   assert.equal(attempts.filter(result => result === "allowed").length, 50);
   assert.deepEqual(attempts.filter(result => result !== "allowed"), [{ reason: "account", limit: 50, resetsAt }]);
   const counterScope = eq(assistantUsage.ownerId, assistantQuotaKey(owner));
   t.mock.timers.setTime(Date.parse(resetsAt));
-  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: drafts[1] }, "openai"), "allowed");
+  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: draft }, "openai"), "allowed");
   await db.update(applications).set({ expiresAt: new Date(0) })
-    .where(and(eq(applications.id, drafts[1]), eq(applications.ownerId, owner)));
-  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: drafts[1] }, "openai"), "unavailable");
+    .where(and(eq(applications.id, draft), eq(applications.ownerId, owner)));
+  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: draft }, "openai"), "unavailable");
   const [counter] = await db.select().from(assistantUsage).where(counterScope);
   assert.equal(counter.day, "2028-01-01");
   assert.equal(counter.attempts, 1);
@@ -103,10 +107,10 @@ async function reserve(draftId: string, input = upload()) {
 }
 
 test("save, resume, revision conflicts and owner isolation", async () => {
-  const id = await createApplication(owner, "visit");
+  const id = await newDraft({ purpose: "visit" });
   assert.equal(await getApplication(other, id), null);
   assert.deepEqual(await listApplications(other), []);
-  await assert.rejects(renewApplication(other, id), { code: "unavailable" });
+  await assert.rejects(resumeApplication(other, id), { code: "unavailable" });
   await assert.rejects(deleteApplication(other, id), { code: "unavailable" });
   await assert.rejects(saveApplication(other, id, 1, { lastStep: "identity" }), { code: "unavailable" });
   const original = await getApplication(owner, id);
@@ -126,15 +130,15 @@ test("save, resume, revision conflicts and owner isolation", async () => {
   assert.equal(draft.lastStep, "visit");
   assert.match(draft.answers.givenNames, /^(FIRST|SECOND)$/);
   assert.equal(draft.revision, original.revision + 1);
-  const resumed = await renewApplication(owner, id);
+  const resumed = await resumeApplication(owner, id);
   assert.equal(original.lastStep, "identity");
   assert.equal(resumed.lastStep, "visit");
-  assert.ok(resumed.expiresAt >= draft.expiresAt);
+  assert.deepEqual(resumed.expiresAt, original.expiresAt);
   assert.equal((await getApplication(owner, id))?.revision, draft.revision);
 });
 
 test("deletion racing a successful finalize keeps both object keys queued", async () => {
-  const id = await createApplication(owner);
+  const id = await newDraft();
   const file = await reserve(id);
   let notifyStarted!: () => void;
   let releaseWrite!: () => void;
@@ -150,14 +154,14 @@ test("deletion racing a successful finalize keeps both object keys queued", asyn
   releaseWrite();
   await Promise.all([finalizing, deleting]);
   assert.equal(await getApplication(owner, id), null);
-  await assert.rejects(renewApplication(owner, id), { code: "unavailable" });
+  await assert.rejects(resumeApplication(owner, id), { code: "unavailable" });
   await assert.rejects(finalizeUpload(owner, id, file.id, async () => assert.fail()), { code: "unavailable" });
   const jobs = await db.select().from(storageCleanup).where(eq(storageCleanup.documentId, file.id));
   assert.deepEqual(jobs.map(job => job.kind).sort(), ["final", "staging"]);
 });
 
 test("edited trip preserves inactive evidence notes and customized templates", async () => {
-  const id = await createApplication(owner);
+  const id = await newDraft();
   await saveApplication(owner, id, 1, { lastStep: "templates", answers: { purpose: "visit", payer: "host" },
     notes: { invitation: "Synthetic note" }, templates: { invitation: { body: "My original words", fingerprint: "v1" } } });
   await saveApplication(owner, id, 2, { lastStep: "review", answers: { purpose: "holiday", payer: "self" } });
@@ -168,7 +172,7 @@ test("edited trip preserves inactive evidence notes and customized templates", a
 });
 
 test("reviewed English wording follows the source answer and the draft revision", async () => {
-  const id = await createApplication(owner);
+  const id = await newDraft();
   await saveApplication(owner, id, 1, { lastStep: "review", answers: { occupation: "教师", travelHistory: "无" } });
   const translation = { text: "Teacher", confirmed: true };
   await saveApplication(owner, id, 2, { lastStep: "review", englishWording: { occupation: translation } });
@@ -182,7 +186,7 @@ test("reviewed English wording follows the source answer and the draft revision"
 });
 
 test("uploads retry safely, reserve quota, pair translations, and revoke access on deletion", async () => {
-  const id = await createApplication(owner);
+  const id = await newDraft();
   const input = upload();
   const reservations = await Promise.all([reserve(id, input), reserve(id, input)]);
   const fileId = reservations[0].id;
@@ -212,13 +216,13 @@ test("uploads retry safely, reserve quota, pair translations, and revoke access 
 });
 
 test("exports require an owned, unexpired draft and an exact set of ready files", async () => {
-  const draft = await createApplication(owner);
+  const draft = await newDraft();
   const original = await reserve(draft);
   await finalizeUpload(owner, draft, original.id, async () => "clear");
   const pending = await reserve(draft, upload({ originalId: original.id, kind: "translation" }));
   await assert.rejects(reserveEvidenceExport(other, draft, [original.id]), { code: "unavailable" });
   await assert.rejects(reserveEvidenceExport(owner, draft, [original.id, pending.id]), { code: "unavailable" });
-  await assert.rejects(reserveEvidenceExport(owner, await createApplication(owner), [original.id]), { code: "unavailable" });
+  await assert.rejects(reserveEvidenceExport(owner, randomUUID(), [original.id]), { code: "unavailable" });
   await assert.rejects(readExportSelection(owner, draft, [original.id, original.id]), { code: "invalid" });
   await finalizeUpload(owner, draft, pending.id, async () => "clear");
   const [translationOnly] = await readExportSelection(owner, draft, [pending.id]);
@@ -236,7 +240,7 @@ test("exports require an owned, unexpired draft and an exact set of ready files"
 });
 
 test("file details are owner-scoped, update independently and preserve draft revision", async () => {
-  const id = await createApplication(owner);
+  const id = await newDraft();
   const image = await reserve(id, upload({ fileName: "原件.png", mediaType: "image/png" }));
   const change = { language: "nonEnglish" } as const;
   await assert.rejects(updateDocumentDetails(owner, id, image.id, change), { code: "unavailable" });
@@ -260,7 +264,7 @@ test("file details are owner-scoped, update independently and preserve draft rev
 });
 
 test("legacy PDF inspection retries transient failures and only inspects an owned ready PDF", async () => {
-  const id = await createApplication(owner);
+  const id = await newDraft();
   const file = await reserve(id);
   await finalizeUpload(owner, id, file.id, async () => "unknown");
   assert.equal((await readUpload(owner, id, file.id))?.language, "unknown");
@@ -274,40 +278,103 @@ test("legacy PDF inspection retries transient failures and only inspects an owne
 
 test("concurrent reservations respect count and byte limits including pending files", async () => {
   for (const [size, maximum] of [[1, 40], [10 * 1024 * 1024, 10]]) {
-    const id = await createApplication(owner);
+    const id = await newDraft();
     for (let i = 0; i < maximum - 1; i++) await reserve(id, upload({ size }));
     const contenders = await Promise.allSettled([reserve(id, upload({ size })), reserve(id, upload({ size }))]);
     assert.equal(contenders.filter(row => row.status === "fulfilled").length, 1);
     assert.equal(contenders.find(row => row.status === "rejected")?.reason.code, "quota");
+    await deleteApplication(owner, id);
   }
 });
 
-test("expired drafts cannot renew and cleanup retries an interrupted object deletion", async () => {
-  const id = await createApplication(owner);
+test("expiry blocks use and recreation while retaining saved answers, files and the account type", async () => {
+  const id = await newDraft({ accountType: "family", age: 38, travellerCount: 3, purpose: "business" });
   const file = await reserve(id);
+  await finalizeUpload(owner, id, file.id, async () => "clear");
+  await saveApplication(owner, id, 1, { lastStep: "visit", answers: { givenNames: "Retained" } });
   await db.update(applications).set({ expiresAt: new Date(0) })
     .where(and(eq(applications.id, id), eq(applications.ownerId, owner)));
   assert.equal(await getApplication(owner, id), null);
-  await assert.rejects(renewApplication(owner, id), { code: "unavailable" });
-  await assert.rejects(finalizeUpload(owner, id, file.id, async () => assert.fail()), { code: "unavailable" });
-  const liveDraft = await createApplication(owner);
-  const abandoned = await reserve(liveDraft);
+  assert.equal(await readUpload(owner, id, file.id), null);
+  await assert.rejects(resumeApplication(owner, id), { code: "unavailable" });
+  await assert.rejects(newDraft(), { code: "unavailable" });
+  await assert.rejects(reserve(id), { code: "unavailable" });
+  await assert.rejects(saveApplication(owner, id, 2, { lastStep: "review" }), { code: "unavailable" });
+  await runStorageCleanup(async () => {});
+  const [summary] = await listApplications(owner);
+  assert.equal(summary.id, id);
+  assert.equal(summary.accountType, "family");
+  const [stored] = await db.select().from(applicantDetails).where(eq(applicantDetails.applicationId, id));
+  assert.equal(stored.answers.givenNames, "Retained");
+  assert.equal((await db.select().from(documents).where(eq(documents.id, file.id)))[0].state, "ready");
+  assert.deepEqual(await db.select().from(storageCleanup).where(and(eq(storageCleanup.documentId, file.id),
+    eq(storageCleanup.kind, "final"))), []);
+  await deleteApplication(owner, id);
+  assert.deepEqual(await listApplications(owner), []);
+  assert.deepEqual(await getApplicationAccount(owner), { applicationId: null, accountType: "family" });
+  const replacement = await newDraft({ accountType: "individual" });
+  assert.notEqual(replacement, id);
+  assert.equal((await getApplication(owner, replacement))?.accountType, "family");
+});
+
+test("concurrent registrations share one application and never reset its answers or fixed deadline", async () => {
+  const choices = { accountType: "group", age: 16, travellerCount: 3, purpose: "business" } as const;
+  const creations = await Promise.all(Array.from({ length: 5 }, () => newDraft(choices)));
+  assert.equal(new Set(creations).size, 1);
+  const [id] = creations;
+  const first = await getApplication(owner, id);
+  assert.ok(first);
+  assert.equal(first.expiresAt.getTime() - first.createdAt.getTime(), 30 * 24 * 60 * 60 * 1000);
+  assert.equal(first.accountType, "group");
+  assert.equal(first.age, 16);
+  assert.equal(first.travellerCount, 3);
+  assert.equal(first.answers.purpose, "business");
+  const saved = await saveApplication(owner, id, 1, { lastStep: "visit", answers: { givenNames: "Unchanged" } });
+  assert.deepEqual(saved.expiresAt, first.expiresAt);
+  const file = await reserve(id);
+  await finalizeUpload(owner, id, file.id, async () => "clear");
+  assert.deepEqual(await createApplication(owner, registration), { id, lastStep: "visit" });
+  const draft = await getApplication(owner, id);
+  assert.deepEqual(draft?.expiresAt, first.expiresAt);
+  assert.equal(draft?.answers.givenNames, "Unchanged");
+  assert.equal(draft?.answers.purpose, "business");
+  assert.deepEqual((await listApplications(owner)).map(row => row.id), [id]);
+});
+
+test("legacy secondary application IDs are excluded from reads, changes, exports and assistant access", async () => {
+  const current = await newDraft();
+  const [legacy] = await db.insert(applications).values({ ownerId: owner, guideVersion: "legacy",
+    expiresAt: new Date(Date.now() + 86400000) }).returning({ id: applications.id });
+  const [file] = await db.insert(documents).values({ ownerId: owner, applicationId: legacy.id,
+    evidenceKey: "passport", requestId: randomUUID(), kind: "original", fileName: "old.pdf",
+    mediaType: "application/pdf", size: 1024, state: "ready" }).returning({ id: documents.id });
+  assert.deepEqual((await listApplications(owner)).map(row => row.id), [current]);
+  assert.equal(await getApplication(owner, legacy.id), null);
+  assert.equal(await readUpload(owner, legacy.id, file.id), null);
+  await assert.rejects(readExportSelection(owner, legacy.id, [file.id]), { code: "unavailable" });
+  await assert.rejects(saveApplication(owner, legacy.id, 1, { lastStep: "visit" }), { code: "unavailable" });
+  await assert.rejects(deleteApplication(owner, legacy.id), { code: "unavailable" });
+  assert.equal(await authorizeAssistantTurn({ userId: owner, guestKey: null, draftId: legacy.id }, "openai"), "unavailable");
+});
+
+test("cleanup removes abandoned uploads and retries an interrupted deletion", async () => {
+  const draft = await newDraft();
+  const abandoned = await reserve(draft);
   await db.update(documents).set({ createdAt: new Date(0) }).where(and(
-    eq(documents.id, abandoned.id), eq(documents.applicationId, liveDraft), eq(documents.ownerId, owner)));
+    eq(documents.id, abandoned.id), eq(documents.applicationId, draft), eq(documents.ownerId, owner)));
   const interrupted = await runStorageCleanup(async () => { throw new Error("storage offline"); });
-  assert.ok(interrupted.expiredDrafts >= 1);
   assert.ok(interrupted.abandonedUploads >= 1);
-  assert.equal(await readUpload(owner, liveDraft, abandoned.id), null);
+  assert.equal(await readUpload(owner, draft, abandoned.id), null);
   assert.ok(interrupted.failed >= 1);
   const [job] = await db.select().from(storageCleanup)
-    .where(and(eq(storageCleanup.documentId, file.id), eq(storageCleanup.kind, "final")));
+    .where(and(eq(storageCleanup.documentId, abandoned.id), eq(storageCleanup.kind, "final")));
   assert.equal(job.attempts, 1);
-  await db.update(storageCleanup).set({ dueAt: new Date(0) }).where(eq(storageCleanup.documentId, file.id));
+  await db.update(storageCleanup).set({ dueAt: new Date(0) }).where(eq(storageCleanup.documentId, abandoned.id));
   const removed: string[] = [];
   await runStorageCleanup(async (key, kind) => {
-    if (key !== file.id) throw new Error("Unrelated cleanup job");
+    if (key !== abandoned.id) throw new Error("Unrelated cleanup job");
     removed.push(kind);
   });
   assert.deepEqual(removed.sort(), ["final", "staging"]);
-  assert.equal((await db.select().from(storageCleanup).where(eq(storageCleanup.documentId, file.id))).length, 0);
+  assert.equal((await db.select().from(storageCleanup).where(eq(storageCleanup.documentId, abandoned.id))).length, 0);
 });

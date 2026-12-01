@@ -1,16 +1,14 @@
 import Image from "next/image";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { VisaStreamLabel } from "@/components/visa-stream-label";
-import { OFFICIAL } from "@/lib/workspace/model";
 import sydneyPostcard from "@/public/images/sydney-postcard.webp";
+import { HomeStartButton, ScopeCheck } from "./guide/scope-check";
 import styles from "./home.module.css";
 
-// Applicant guidance checked against OFFICIAL.stream and OFFICIAL.visitor on 2026-11-27.
+// https://immi.homeaffairs.gov.au/check-twice-submit-once/visitor-visa (2026-12-01).
 const preparationSteps = [
   { title: "填写行程", description: "写下什么时候去、住在哪里、旅行费用由谁承担。" },
   { title: "整理材料", description: "按清单整理材料，把原件和英文译本放在一起。" },
-  { title: "核对并递交", description: "核对草稿后，到自己的 ImmiAccount 填写申请、上传文件并缴费递交。" },
+  { title: "核对并递交", description: "核对准备好的内容，再到自己的 ImmiAccount 填写正式申请、上传文件并缴费递交。" },
 ];
 
 export default function Home() {
@@ -18,18 +16,16 @@ export default function Home() {
     <main className="grow">
       <section className={`public-shell ${styles.hero}`} aria-labelledby="home-title">
         <div className={styles.heroCopy}>
-          <VisaStreamLabel />
+          <p className="stream-label" lang="en">Visitor visa (subclass 600)</p>
           <h1 id="home-title" className={styles.headline}>准备你的<span>澳大利亚访客签证</span></h1>
           <p className={styles.summary}>
-            想去澳大利亚旅游或探亲访友？在这里用中文填写行程、准备材料，再到 <a href={OFFICIAL.immi} lang="en" className="text-link">ImmiAccount</a> 递交申请。
+            想去澳大利亚自由行、探亲或参加商务活动？在 VBER 用中文整理行程和证明材料，准备好后再到自己的 <span lang="en">ImmiAccount</span> 递交正式申请。
           </p>
           <div className={styles.actions}>
             <Button asChild size="lg">
-              <Link href="/guide">查看准备指南 <span aria-hidden="true">→</span></Link>
+              <a href="#guide">查看申请指南 <span aria-hidden="true">↓</span></a>
             </Button>
-            <Button asChild size="lg" variant="outline">
-              <Link href="/applications" prefetch={false}>继续我的草稿</Link>
-            </Button>
+            <HomeStartButton variant="outline" />
           </div>
         </div>
         <Image
@@ -41,6 +37,8 @@ export default function Home() {
           className={styles.postcard}
         />
       </section>
+
+      <ScopeCheck />
 
       <section className={`public-shell ${styles.process}`} aria-labelledby="process-title">
         <h2 id="process-title" className={styles.sectionTitle}>从准备到递交</h2>
@@ -57,14 +55,14 @@ export default function Home() {
         </ol>
       </section>
 
-      <section className={styles.example} aria-labelledby="example-title">
+      <section id="workspace-help" className={styles.example} aria-labelledby="example-title">
         <div className={`public-shell ${styles.exampleLayout}`}>
           <div className={styles.exampleCopy}>
             <h2 id="example-title" className={styles.sectionTitle}>材料整理示例</h2>
             <p>如果亲友用中文写了邀请信，可以把原件和英文译本存在一起。</p>
-            <a className="text-link" href={OFFICIAL.visitor}>
-              查看 Home Affairs 的材料说明 <span aria-hidden="true">↗</span>
-            </a>
+            <p>在「个人信息」和「赴澳安排」保存姓名和出行日期后，可以在「核对与递交」检查答案，下载所选材料和双语目录。</p>
+            <p>每个账号可准备一份申请，自创建起有效期为 30 天。请在到期前下载材料。到期后，用户资料仍会保留。</p>
+            <div className={styles.actions}><HomeStartButton variant="outline" /></div>
           </div>
           <ul className={styles.files} role="list" aria-label="邀请信原件和英文译本">
             <li>

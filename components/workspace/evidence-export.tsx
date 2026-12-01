@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { exportEvidence } from "@/app/applications/[id]/export/actions";
 import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { DOCUMENT_CHECK_GUIDANCE, isReferenceFile } from "@/lib/workspace/document-checks";
+import { isReferenceFile } from "@/lib/workspace/document-checks";
 import { EVIDENCE_LABELS } from "@/lib/workspace/model";
 import type { EvidenceFile } from "@/lib/workspace/storage-policy";
 import type { GroupedFiles } from "./evidence-checklist";
@@ -71,8 +71,7 @@ export function EvidenceExport({ applicationId, files }: { applicationId: string
     {groups.length ? <form aria-labelledby="export-title" ref={form} method="post" className="workspace-stack"
       onSubmit={event => { event.preventDefault(); void download(); }}>
       <p>解压 ZIP 后，按中英对照目录找到原件和译本，再依照 ImmiAccount 的清单逐份上传。请保留一份本地副本。</p>
-      <p className="workspace-meta"><a href={DOCUMENT_CHECK_GUIDANCE.attachments}>Home Affairs 附件指引</a>
-        （核对日期：{DOCUMENT_CHECK_GUIDANCE.reviewed}）</p>
+      <p className="workspace-meta">要下载的文件 *（至少选择一份）</p>
       <FieldGroup className="gap-3">{groups.map(group => {
         const { key, entries, original, translations } = group;
         const number = selectedGroups.indexOf(group) + 1;

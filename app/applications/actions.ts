@@ -1,9 +1,9 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import {
-  createApplication, deleteApplication, renewApplication, saveApplication,
+  createApplication, deleteApplication, getApplicationAccount, resumeApplication, saveApplication, type ApplicationRegistration,
 } from "@/data/applications";
 import type { SaveInput, SaveResult } from "@/components/workspace/editor-types";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/workspace/model";
 import { isDocumentId } from "@/lib/workspace/storage-policy";
 import { validEnglishWording } from "@/lib/workspace/handoff";
-import { isTripPurpose, type TripPurpose } from "@/lib/workspace/draft-start";
+import { isRegistrationMode, isTripPurpose, isValidAge, isValidCount } from "@/lib/workspace/draft-start";
 
 const invalid = { ok: false as const, message: "提交的信息有误，请检查后重试。" };
 
@@ -20,10 +20,10 @@ function mutationError(error: unknown, operation: "create" | "resume" | "delete"
   const reason = code === "conflict" || code === "unavailable" ? code : "write_failed";
   console.warn("workspace_mutation_failed", { operation, reason });
   if (code === "conflict") {
-    return { ok: false as const, conflict: true, message: "这份草稿在别处更新过。请先复制想保留的内容，再打开最新版。" };
+    return { ok: false as const, conflict: true, message: "这份申请在别处更新过。请先复制想保留的内容，再打开最新版。" };
   }
   if (code === "unavailable") {
-    return { ok: false as const, message: "这份草稿已过期或无法访问。请返回我的草稿查看。" };
+    return { ok: false as const, message: "这份申请已过期或无法访问。请返回「我的申请」查看。" };
   }
   return { ok: false as const, message: "操作未能完成，请稍后重试。" };
 }
@@ -32,13 +32,17 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export async function createDraft(scopeConfirmed: boolean, purpose?: TripPurpose) {
+export async function createDraft(input: ApplicationRegistration) {
   const { userId } = await auth.protect();
-  if (scopeConfirmed !== true || (purpose !== undefined && !isTripPurpose(purpose))) return invalid;
+  if (!record(input) || !isRegistrationMode(input.accountType) || (input.purpose !== undefined && !isTripPurpose(input.purpose))
+    || (input.age === null) !== (input.travellerCount === null)
+    || (input.age !== null && !isValidAge(input.age)) || (input.travellerCount !== null && !isValidCount(input.travellerCount))) return invalid;
   try {
-    const id = await createApplication(userId, purpose);
+    const account = await getApplicationAccount(userId);
+    const registrationType = account?.accountType ?? (await currentUser())?.unsafeMetadata.accountType;
+    const draft = await createApplication(userId, { ...input, accountType: isRegistrationMode(registrationType) ? registrationType : input.accountType });
     revalidatePath("/applications");
-    return { ok: true as const, id };
+    return { ok: true as const, ...draft };
   } catch (error) {
     return mutationError(error, "create");
   }
@@ -48,7 +52,7 @@ export async function resumeDraft(id: string) {
   const { userId } = await auth.protect();
   if (!isDocumentId(id)) return invalid;
   try {
-    const { lastStep } = await renewApplication(userId, id);
+    const { lastStep } = await resumeApplication(userId, id);
     revalidatePath("/applications");
     revalidatePath(`/applications/${id}/${lastStep}`);
     return { ok: true as const, lastStep };
@@ -83,7 +87,7 @@ export async function saveDraft(input: SaveInput): Promise<SaveResult> {
     if (!record(answers) || !fields.length || Object.entries(answers).some(([key, value]) =>
       !fields.some((field) => field === key) || typeof value !== "string" || value.length > 4000)) return invalid;
     const normalized = normalizeAnswers(answers);
-    if (answers.purpose !== undefined && !["", "holiday", "visit"].includes(answers.purpose)) return invalid;
+    if (answers.purpose !== undefined && answers.purpose !== "" && !isTripPurpose(answers.purpose)) return invalid;
     if (answers.payer !== undefined && !["", "self", "host", "other", "shared"].includes(answers.payer)) return invalid;
     answers = Object.fromEntries(Object.keys(answers).map((key) => [key, normalized[key as keyof typeof normalized]]));
     if (input.continue) {

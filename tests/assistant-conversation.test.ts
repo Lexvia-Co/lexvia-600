@@ -118,7 +118,7 @@ test("a paragraph naming a workspace control needs the corresponding source", as
 
 test("private recall stays in the workspace and public scan questions use OpenAI", async t => {
   t.mock.method(console, "info", () => {});
-  const recall = await answerPreparationQuestion({ question: "我退出了草稿，能告诉我刚才的目的地吗？" }, "openai", unexpected, unexpected);
+  const recall = await answerPreparationQuestion({ question: "我退出了申请，能告诉我刚才的目的地吗？" }, "openai", unexpected, unexpected);
   assert.deepEqual(recall, { kind: "open-draft", passageIds: [] });
   const send = t.mock.fn(async () => providerReply({ kind: "sources", sourceIds: ["evidence.scans"], paragraphs: [] }));
   const scan = await answerPreparationQuestion({ question: "可以上传黑白扫描件吗？" }, "openai", allowed, send);

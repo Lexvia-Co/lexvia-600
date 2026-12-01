@@ -3,9 +3,8 @@ import { zhCN } from "@clerk/localizations/zh-CN";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Button } from "@/components/ui/button";
 import { ApplicationAssistantProvider } from "@/components/application-assistant";
-import { ActiveSiteNavLinks, SiteNavLinks } from "@/components/site-nav-links";
+import { ActiveSiteNavLinks, SiteNavLinks, SiteSignIn } from "@/components/site-nav-links";
 import "./globals.css";
 
 const localization = {
@@ -28,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{children: React.React
     <html lang="zh-CN" className="min-h-full antialiased">
       <body className="flex min-h-screen flex-col bg-background font-sans text-foreground">
         <ClerkProvider localization={localization} signInUrl="/sign-in" signUpUrl="/sign-up"
-          signInFallbackRedirectUrl="/applications" signUpFallbackRedirectUrl="/applications">
+          signInFallbackRedirectUrl="/applications" signUpFallbackRedirectUrl="/applications/new">
           <a className="skip-link" href="#page-content">跳至主要内容</a>
           <header className="site-header">
             <div className="public-shell header-inner">
@@ -38,7 +37,7 @@ export default function RootLayout({ children }: Readonly<{children: React.React
                   <ActiveSiteNavLinks />
                 </Suspense>
                 <Suspense>
-                  <Show when="signed-out"><Button asChild size="sm" variant="secondary"><Link href="/sign-in">登录</Link></Button></Show>
+                  <Show when="signed-out"><SiteSignIn /></Show>
                   <Show when="signed-in"><UserButton /></Show>
                 </Suspense>
               </nav>

@@ -41,7 +41,7 @@ test("calculations explain missing and inconsistent dates and zero-night itinera
 
 test("a budget needs an unambiguous total, preserves currency, and handles units used in Mandarin", () => {
   function daily(fundingDetails: string) {
-    return answerSavedDraftTurn("草稿预算平均每天多少钱？", "funding", saved({ fundingDetails }))!.text;
+    return answerSavedDraftTurn("申请预算平均每天多少钱？", "funding", saved({ fundingDetails }))!.text;
   }
   assert.match(daily("预算 1.2 万元"), /12,000元 ÷ 4 天.*3,000元/);
   assert.match(daily("总预算六千澳元"), /6,000澳元 ÷ 4 天.*1,500澳元/);
@@ -58,7 +58,7 @@ test("saved amount and arrival lookups remain distinct from official fees and tr
   for (const question of ["本次旅行的经费是多少？", "预算我上次填的多少钱？", "这份申请里记录的预计开支是什么？", "旅费预算是多少？"]) {
     assert.equal(answerSavedDraftTurn(question, "funding", draft)?.topic, "budget", question);
   }
-  for (const question of ["打开我之前填的资料，哪一天到澳？", "我的草稿保存了哪天抵达？", "申请里我登记的入境日期是什么？", "草稿里填报的抵达日是几月几号？"]) {
+  for (const question of ["打开我之前填的资料，哪一天到澳？", "我的申请保存了哪天抵达？", "申请里我登记的入境日期是什么？", "申请里填报的抵达日是几月几号？"]) {
     assert.equal(needsOpenDraft(question), true, question);
     assert.equal(answerSavedDraftTurn(question, "visit", draft)?.topic, "dates", question);
   }
@@ -66,10 +66,10 @@ test("saved amount and arrival lookups remain distinct from official fees and tr
     assert.equal(needsOpenDraft(question), false, question);
     assert.equal(answerSavedDraftTurn(question, "visit", draft), null, question);
   }
-  assert.equal(needsOpenDraft("VBER 草稿如果几个月不用能保留多久？"), false);
-  assert.equal(answerSavedDraftTurn("VBER 草稿如果几个月不用能保留多久？", "review", draft), null);
-  assert.equal(needsOpenDraft("我的草稿能保留到哪天？"), true);
-  assert.equal(answerSavedDraftTurn("我的草稿能保留到哪天？", "review", draft)?.topic, "expiry");
+  assert.equal(needsOpenDraft("VBER 申请如果几个月不用能保留多久？"), false);
+  assert.equal(answerSavedDraftTurn("VBER 申请如果几个月不用能保留多久？", "review", draft), null);
+  assert.equal(needsOpenDraft("我的申请能保留到哪天？"), true);
+  assert.equal(answerSavedDraftTurn("我的申请能保留到哪天？", "review", draft)?.topic, "expiry");
   assert.equal(answerSavedDraftTurn("我的旅行费用由谁支付？", "funding", draft)?.topic, "payer");
 });
 
@@ -90,10 +90,10 @@ test("a compound question reads dates, average and missing files from the same s
 test("coordinated places and dates share the trip reference even with one question verb", () => {
   const draft = saved({ destinations: "悉尼与墨尔本" });
   for (const question of [
-    "草稿里目的地和旅行日期分别是什么？", "看看我填的是去哪儿、哪几天？",
+    "申请里目的地和旅行日期分别是什么？", "看看我填的是去哪儿、哪几天？",
     "我上次填的往返日期与哪几座城市？", "我的这趟行程去哪里哪天回来？",
     "停留的城市和旅行的起止时间各是什么？", "我登记的行程，是去哪里和什么时候？",
-    "我的申请里写去哪和哪几天？", "我草稿里写的是去哪儿、什么时候过去？",
+    "我的申请里写去哪和哪几天？", "我申请里写的是去哪儿、什么时候过去？",
   ]) {
     const answer = answerSavedDraftTurn(question, "visit", draft);
     assert.ok(answer, question);
@@ -103,11 +103,11 @@ test("coordinated places and dates share the trip reference even with one questi
 });
 
 test("outside a draft, a reference to its private figure prompts reopening while product guidance stays public", () => {
-  for (const question of ["刚才那份草稿里的那个数是多少？", "那个数我上次填的是什么？", "能把草稿当时填的那项再告诉我吗？"]) {
+  for (const question of ["刚才那份申请里的那个数是多少？", "那个数我上次填的是什么？", "能把申请当时填的那项再告诉我吗？"]) {
     assert.equal(needsOpenDraft(question), true, question);
   }
-  for (const question of ["还没建过草稿，想问旅行开销怎么估算？", "草稿支持保存哪些数值？", "我没有申请草稿，能估算我的旅行预算吗？",
-    "草稿里填写的数字有字数限制吗？", "之前算的那个数是多少？"]) {
+  for (const question of ["还没建过申请，想问旅行开销怎么估算？", "申请支持保存哪些数值？", "我没有申请，能估算我的旅行预算吗？",
+    "申请里填写的数字有字数限制吗？", "之前算的那个数是多少？"]) {
     assert.equal(needsOpenDraft(question), false, question);
   }
 });

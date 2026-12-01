@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
-import type { getDatabase } from "../lib/neon/database";
+import { and, eq, exists, inArray } from "drizzle-orm";
+import { getDatabase } from "../lib/neon/database";
 import { isDocumentId } from "../lib/workspace/storage-policy";
-import { applications, documents, storageCleanup } from "../src/db/schema";
+import { applicationAccounts, applications, documents, storageCleanup } from "../src/db/schema";
 
 export type WorkspaceTransaction = Parameters<Parameters<ReturnType<typeof getDatabase>["transaction"]>[0]>[0];
 export type ErrorCode = "unavailable" | "conflict" | "quota" | "invalid";
@@ -15,9 +15,12 @@ export class WorkspaceError extends Error {
 export const DAY = 24 * 60 * 60 * 1000;
 export const RESERVATION_LIFETIME = DAY;
 const STAGING_CLEANUP_DELAY = DAY;
-export const newExpiry = (now: Date) => new Date(now.getTime() + 90 * DAY);
+export const newExpiry = (createdAt: Date) => new Date(createdAt.getTime() + 30 * DAY);
 export const ownedDraft = (ownerId: string, id: string) =>
-  and(eq(applications.id, id), eq(applications.ownerId, ownerId));
+  and(eq(applications.id, id), eq(applications.ownerId, ownerId), exists(
+    getDatabase().select({ id: applicationAccounts.applicationId }).from(applicationAccounts)
+      .where(and(eq(applicationAccounts.ownerId, ownerId), eq(applicationAccounts.applicationId, id))),
+  ));
 
 export const validId = isDocumentId;
 

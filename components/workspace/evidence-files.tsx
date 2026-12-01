@@ -185,7 +185,7 @@ export function EvidenceFiles({
         <FieldLabel htmlFor={`${controlId}-file`}>选择原件</FieldLabel>
         <Input type="file" id={`${controlId}-file`} accept={ACCEPT_DOCUMENTS} multiple disabled={busy}
           aria-describedby={`${controlId}-limits`} onChange={event => selectFiles(event.currentTarget, null)} />
-        <FieldDescription id={`${controlId}-limits`}>PDF、JPEG 或 PNG，每个最多 10 MiB。每份草稿最多 40 个文件，合计 100 MiB。</FieldDescription>
+        <FieldDescription id={`${controlId}-limits`}>PDF、JPEG 或 PNG，每个最多 10 MiB。每份申请最多 40 个文件，合计 100 MiB。</FieldDescription>
       </Field>
       {selection.length > 0 && <ul aria-label="上传队列" className="grid gap-3 text-sm">
         {selection.map(entry => <li key={entry.requestId} className="grid gap-1">

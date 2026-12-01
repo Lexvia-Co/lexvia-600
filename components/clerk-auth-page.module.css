@@ -49,3 +49,18 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+.accountChoices {
+  inline-size: min(100%, 25rem);
+  padding: 1.1rem;
+  margin-block-end: .85rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.accountOptions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.accountOptions label { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.6rem; padding: .3rem .55rem; border-radius: .3rem; border: 1px solid var(--input); cursor: pointer; font-size: .875rem; }
+.accountOptions label:has(:checked) { border-color: var(--primary); background: var(--secondary); }
+.accountOptions input { accent-color: var(--primary); }
+
+.page :global(.cl-formFieldLabel.cl-required)::after { content: " *"; }

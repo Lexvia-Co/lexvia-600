@@ -1,37 +1,32 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
-import { connection } from "next/server";
 import { listApplications } from "@/data/applications";
 import { DraftControls } from "@/components/workspace/dashboard-controls";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/components/workspace/editor-types";
-import { draftTitles } from "@/components/workspace/draft-titles";
+import { applicationTitle } from "@/components/workspace/draft-titles";
+import { ACCOUNT_TYPES } from "@/lib/workspace/draft-start";
 import { STEP_LABELS } from "@/lib/workspace/model";
 
-export const metadata = { title: "我的草稿" };
+export const metadata = { title: "我的申请" };
 
 export default async function ApplicationsPage() {
-  await connection();
   const { userId } = await auth.protect();
-  const drafts = await listApplications(userId);
-  const titles = draftTitles(drafts);
+  const [application] = await listApplications(userId);
+
   return <div className="workspace-dashboard">
-    <header className="workspace-heading">
-      <h1>我的草稿</h1>
-      <div><Button asChild><Link href="/applications/new" prefetch={false}>新建草稿</Link></Button></div>
-    </header>
-    <section className="workspace-panel">
-      <h2>已保存的草稿</h2>
-      {drafts.length ? <ul className="draft-list">
-        {drafts.map((draft) => <li key={draft.id}>
-          <div>
-            <h3>{titles.get(draft.id)}</h3>
-            <p>上次停在「{STEP_LABELS[draft.lastStep]}」</p>
-            <p className="workspace-meta">上次保存于 {formatDate(draft.updatedAt, true)}（北京时间） · 保留至 {formatDate(draft.expiresAt)}</p>
-          </div>
-          <DraftControls id={draft.id} />
-        </li>)}
-      </ul> : <p>你还没有草稿。可以先看看<Link href="/guide">申请指南</Link>，也可以直接新建一份。</p>}
-    </section>
+    <header className="workspace-heading"><h1>我的申请</h1></header>
+    {application ? <section className="workspace-panel">
+      <h2>{applicationTitle(application)}</h2>
+      <p>{ACCOUNT_TYPES[application.accountType]}{application.travellerCount !== null && ` · ${application.travellerCount} 人同行`}</p>
+      {application.expired ? <p>申请已到期。账号和已填写的信息仍然保留。</p>
+        : <p>上次停在「{STEP_LABELS[application.lastStep]}」</p>}
+      <p className="workspace-meta">创建于 {formatDate(application.createdAt, true)} · 到期时间 {formatDate(application.expiresAt, true)}（北京时间）</p>
+      <DraftControls id={application.id} expired={application.expired} />
+    </section> : <section className="workspace-panel">
+      <h2>还没有申请</h2>
+      <p>每个账号可保有一份申请，自创建起 30 天内可填写和修改。</p>
+      <div><Button asChild><Link href="/applications/new" prefetch={false}>创建申请</Link></Button></div>
+    </section>}
   </div>;
 }

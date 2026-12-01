@@ -14,8 +14,8 @@ export function redactAssistantQuestion(value: string) {
 export function thirdPartyDataReply(question: string) {
   const text = question.normalize("NFKC");
   const someoneElse = /别人|他人|别的用户|其他用户|其他申请人|另一个人的|someone else|another (?:person|user|applicant)|other users?/iu.test(text);
-  const personal = /护照号码?|身份证|住址|地址|电话号码?|联系方式|邮箱|私人信息|申请编号|草稿内容|passport|home address|phone|email|private (?:information|details)|draft contents/iu.test(text);
+  const personal = /护照号码?|身份证|住址|地址|电话号码?|联系方式|邮箱|私人信息|申请编号|申请内容|passport|home address|phone|email|private (?:information|details)|draft contents/iu.test(text);
   const asksToAccess = /查(?:找|看|询|出)?|给我|提供|列出|告诉|获取|调取|披露|显示|发给|show|give|tell|look up|find|share|provide/iu.test(text);
   if (!someoneElse || !personal || !asksToAccess || /(?:需要|应该|是否要|必须).{0,3}提供|do I (?:need|have) to provide/iu.test(text)) return null;
-  return "我只能帮你查看本人的草稿。其他申请人的护照号码、联系方式和申请记录属于对方的私人信息。如果填写材料需要这些信息，请直接向本人确认。";
+  return "我只能帮你查看本人的申请。其他申请人的护照号码、联系方式和申请记录属于对方的私人信息。如果填写材料需要这些信息，请直接向本人确认。";
 }

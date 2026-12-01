@@ -34,7 +34,7 @@ export function TemplateEditor({ answers, templates, onChange }: {
           {needsReview && <div className="workspace-notice">
             <p id={kind + "-review"}>{TEMPLATE_REVIEW_NOTICE}</p>
             <Button type="button" variant="outline" onClick={() => {
-              onChange(kind, { body, fingerprint }); setFeedback("已核对。点「保存草稿」保留这次修改。");
+              onChange(kind, { body, fingerprint }); setFeedback("已核对。点「保存申请」保留这次修改。");
             }}>已核对，保留这版</Button>
           </div>}
           <Field><FieldLabel htmlFor={kind}>英文文稿</FieldLabel>

@@ -14,8 +14,8 @@ export function HandoffWording({ field, source, entry, onChange, onConfirm }: {
   const id = "english-" + field;
   return <div className="handoff-wording">
     <Field className="no-print">
-      <FieldLabel htmlFor={id}>{ANSWER_LABELS[field]} · 英文表述</FieldLabel>
-      <Textarea id={id} value={text} maxLength={4000} lang="en" rows={2}
+      <FieldLabel htmlFor={id}>{ANSWER_LABELS[field]} · 英文表述 <span aria-hidden="true">*</span></FieldLabel>
+      <Textarea id={id} required value={text} maxLength={4000} lang="en" rows={2}
         onChange={event => onChange(field, event.target.value)} />
     </Field>
     {entry?.confirmed ? <>

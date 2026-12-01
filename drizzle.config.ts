@@ -14,7 +14,7 @@ export default defineConfig({
   dbCredentials: url ? { url } : undefined,
   schemaFilter: ["public"],
   tablesFilter: [
-    "users", "lexvia_realtime_probes", "applications", "applicant_details",
+    "users", "lexvia_realtime_probes", "applications", "application_accounts", "applicant_details",
     "evidence_items", "documents", "storage_cleanup", "assistant_usage",
   ],
 });

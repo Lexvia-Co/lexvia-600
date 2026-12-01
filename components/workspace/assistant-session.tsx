@@ -20,7 +20,7 @@ export type Conversation = ReturnType<typeof useAssistantConversation>;
 
 const passages = new Map(reviewedPassages.map(passage => [passage.id, passage]));
 const clarifyField: GuideReply = { kind: "clarify", passageIds: [],
-  clarification: "你想核对草稿里的哪一项？可以问旅行日期、目的地、预算或已上传的材料。" };
+  clarification: "你想核对申请里的哪一项？可以问旅行日期、目的地、预算或已上传的材料。" };
 
 function publicHistory(exchanges: readonly Exchange[]) {
   return exchanges.flatMap(({ question, result, sentToOpenAI, privateRequest }) => {

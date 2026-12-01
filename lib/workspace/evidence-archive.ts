@@ -17,7 +17,7 @@ export interface ExportFile {
 const englishLabels: Record<string, string> = {
   passport: "Passport biodata page", trip: "Travel plans", finances: "Travel funds",
   return: "Return arrangements", history: "Travel history", invitation: "Invitation letter",
-  support: "Financial support",
+  support: "Financial support", business: "Business visitor documents",
 };
 
 export function evidenceArchiveIndex(files: ExportFile[]) {
