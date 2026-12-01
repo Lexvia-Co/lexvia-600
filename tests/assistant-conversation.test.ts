@@ -8,7 +8,7 @@ const draftId = randomUUID();
 const bank = "evidence.bank-translation";
 const translations = "evidence.translations";
 const input: PilotQuestion = { draftId, step: "evidence", question: "银行流水的英文译本应该放在哪里？", consent: true };
-const example = { text: "先在「旅行资金」上传银行流水原件。", passageId: bank };
+const example = { text: "先在「银行对账单」上传银行流水原件。", passageId: bank };
 const allowed = async () => "allowed" as const;
 const unexpected = async () => assert.fail("Unexpected call");
 

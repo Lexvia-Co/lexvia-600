@@ -3,7 +3,8 @@ import type { DocumentLanguage, DocumentUse, FileInspection } from "./document-c
 export type DocumentRole = "original" | "translation";
 export type DocumentMedia = "application/pdf" | "image/jpeg" | "image/png";
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_FILE_BYTES = 4_000_000;
+const MAX_STORED_FILE_BYTES = 10 * 1024 * 1024;
 export const UPLOAD_URL_SECONDS = 300;
 export const DOWNLOAD_URL_SECONDS = 60;
 export const ACCEPT_DOCUMENTS = ".pdf,.jpg,.jpeg,.png";
@@ -58,7 +59,12 @@ export function validFileName(name: unknown): name is string {
 }
 
 export function validFileSize(size: unknown): size is number {
-  return typeof size === "number" && Number.isSafeInteger(size) && size > 0 && size <= MAX_FILE_BYTES;
+  return validStoredFileSize(size) && size <= MAX_FILE_BYTES;
+}
+
+// Files saved under the previous 10 MiB policy remain readable and exportable.
+export function validStoredFileSize(size: unknown): size is number {
+  return typeof size === "number" && Number.isSafeInteger(size) && size > 0 && size <= MAX_STORED_FILE_BYTES;
 }
 
 export function isDocumentId(id: unknown): id is string {

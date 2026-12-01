@@ -112,7 +112,7 @@
   font-size: .95rem;
   overflow-wrap: anywhere;
 }
-.fileRow small { color: var(--muted-foreground); font-size: .78rem; }
+.fileRow small { max-inline-size: 12ch; color: var(--muted-foreground); font-size: .78rem; }
 .fileIcon {
   position: relative;
   width: .95rem;

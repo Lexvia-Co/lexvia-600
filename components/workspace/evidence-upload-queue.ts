@@ -13,7 +13,7 @@ export type QueuedFile = {
 
 function selectionError(file: File) {
   if (file.size === 0) return "文件是空的。请重新导出或选择有内容的文件。";
-  if (!validFileSize(file.size)) return "文件超过 10 MiB。请压缩文件，再选择压缩后的版本。";
+  if (!validFileSize(file.size)) return "文件超过 4 MB。请压缩文件，再选择压缩后的版本。";
   if (!documentMedia(file.name)) return "请选择 PDF、JPEG 或 PNG 格式的文件。";
   if (!validFileName(file.name)) return "请缩短文件名，去掉特殊符号，再选择文件。";
   return "";

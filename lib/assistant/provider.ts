@@ -1,12 +1,13 @@
 import "server-only";
 import { reviewedPassages, type ReviewedPassage } from "../workspace/assistant-library";
+import { bilingualMaterialTerms } from "../workspace/material-terms";
 import { STEP_LABELS, type Step } from "../workspace/model";
 import { qwenEndpoint, type AssistantProvider } from "./access";
 import { arithmeticOperations, conversationQuantities, evaluateCalculation } from "./calculator";
 import { draftToolNames, type DraftTopic } from "./draft-answers";
 export { redactAssistantQuestion } from "./privacy";
 
-const openAiModel = "gpt-5.6-luna";
+export const openAiModel = "gpt-5.6-luna";
 const qwenModel = "qwen-plus";
 
 export type PublicTurn = { question: string; passageIds: string[]; answer?: string };
@@ -148,7 +149,8 @@ function readAnswer(body: string, passages: ReviewedPassage[], writing: boolean,
     if (!text || text.length > maxParagraphLength || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)
         || embeddedLink.test(text.normalize("NFKC"))) return null;
     if (translationNeedsCorrection(text, source.id, item.quote)) useReviewedTranslation = true;
-    const sourceText = [source.question, source.answer, source.action, STEP_LABELS[source.step], source.sourceSection].join(" ");
+    const sourceCopy = [source.question, source.answer, source.action, STEP_LABELS[source.step], source.sourceSection].join(" ");
+    const sourceText = sourceCopy + " " + bilingualMaterialTerms(sourceCopy);
     if (/(?:签证费|申请费|审理时间|处理时间|最低.{0,3}存款|必须.{0,4}存款).{0,12}[\d,]+(?:\.\d+)?\s*(?:元|澳元|AUD|天|周|个月)/iu.test(text)
       && [...text.matchAll(/\d[\d,.]*/g)].some(match => !source.answer.includes(match[0]))) return null;
     // A common noun such as “回国安排” can be used in ordinary prose. Check actual directions
@@ -168,6 +170,7 @@ function readAnswer(body: string, passages: ReviewedPassage[], writing: boolean,
 
 const instructions = [
   "You are VBER’s conversational preparation assistant for the Australian Visitor visa (subclass 600), covering tourism, family visits and business visitor activities. Use guidance for the applicable stream.",
+  "In Mandarin, give each name of an application material in simplified Chinese followed by its English name in parentheses, for example 银行对账单（bank statement）. Preserve English-only text when composing requested English wording.",
   "Answer the user's actual question directly in clear simplified Mandarin. For requested English wording, write the requested text in English.",
   "Speak to the speaker's role, length, timeline, budget, needs and relationship as described. Respond to each part and adapt to their follow-up.",
   "Do not assume the guest already has a draft. A user can read guidance and plan here, and lodge through their own ImmiAccount.",

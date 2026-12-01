@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, lte } from "drizzle-orm";
 import { getDatabase } from "../lib/neon/database";
-import { EVIDENCE_LABELS } from "../lib/workspace/model";
+import { isUploadCategory } from "../lib/workspace/model";
 import type { FileInspection } from "../lib/workspace/document-checks";
 import { documentMedia, validEvidenceChange, validFileName, validFileSize, type EvidenceDetailsChange } from "../lib/workspace/storage-policy";
 import { applications, documents, storageCleanup } from "../src/db/schema";
@@ -40,7 +40,7 @@ async function markUpdated(tx: WorkspaceTransaction, ownerId: string, draftId: s
 
 export async function reserveUpload(ownerId: string, draftId: string, input: UploadInput) {
   if (!validId(input.id) || !validFileSize(input.size) || !validFileName(input.fileName) ||
-      documentMedia(input.fileName) !== input.mediaType || !Object.hasOwn(EVIDENCE_LABELS, input.evidenceKey) ||
+      documentMedia(input.fileName) !== input.mediaType || !isUploadCategory(input.evidenceKey) ||
       !["original", "translation"].includes(input.kind) ||
       (input.kind === "translation" ? !validId(input.originalId) : input.originalId != null)) {
     throw new WorkspaceError("invalid");
@@ -93,6 +93,7 @@ export async function finalizeUpload(
     const [row] = await tx.select(uploadFields).from(documents).where(scope);
     if (!row) throw new WorkspaceError("unavailable");
     if (row.state === "ready") return;
+    if (!isUploadCategory(row.evidenceKey) || !validFileSize(row.size)) throw new WorkspaceError("invalid");
     if (expired(row.createdAt)) throw new WorkspaceError("unavailable");
     // The callback promotes verified bytes under the deterministic, private final key.
     // Another attempt can safely repeat the write if this transaction does not commit.

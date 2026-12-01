@@ -19,7 +19,7 @@ const localization = {
 export const metadata: Metadata = {
   applicationName: "VBER",
   title: { default: "准备澳大利亚访客签证申请 | VBER", template: "%s | VBER" },
-  description: "在 VBER 用中文填写赴澳行程、整理证明材料、准备英文文书，再到自己的 ImmiAccount 递交申请。",
+  description: "在 VBER 用中文填写赴澳行程、整理证明材料（supporting documents）、准备中英双语文书，再到自己的 ImmiAccount 递交申请。",
 };
 
 export default function RootLayout({ children }: Readonly<{children: React.ReactNode}>) {

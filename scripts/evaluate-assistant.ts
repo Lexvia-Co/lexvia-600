@@ -44,7 +44,7 @@ function syntheticDraft(key: "A" | "B") {
     answers: { ...emptyAnswers(), departureDate: a ? "2027-03-12" : "2027-05-29", arrivalDate: a ? "2027-03-05" : "2027-05-16",
       destinations: a ? "珀斯" : "阿德莱德", purpose: a ? "holiday" : "visit", payer: a ? "self" : "host",
       fundingDetails: a ? "总预算 3,000 澳元" : "总预算 4,200 澳元" },
-    documents: a ? [{ evidenceKey: "passport" }, { evidenceKey: "finances" }] : [],
+    documents: a ? [{ evidenceKey: "passport", kind: "original", referenceOnly: false }, { evidenceKey: "bankStatements", kind: "original", referenceOnly: false }] : [],
     expiresAt: new Date("2027-02-28T00:00:00Z"),
   });
 }

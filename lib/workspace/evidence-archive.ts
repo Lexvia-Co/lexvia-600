@@ -2,7 +2,7 @@ import "server-only";
 import { Readable } from "node:stream";
 import { ZipFile } from "yazl";
 import { EVIDENCE_LABELS } from "./model";
-import { documentMedia, validFileSize, type DocumentRole } from "./storage-policy";
+import { documentMedia, validStoredFileSize, type DocumentRole } from "./storage-policy";
 
 export interface ExportFile {
   id: string;
@@ -13,12 +13,6 @@ export interface ExportFile {
   evidenceKey: string;
   size: number;
 }
-
-const englishLabels: Record<string, string> = {
-  passport: "Passport biodata page", trip: "Travel plans", finances: "Travel funds",
-  return: "Return arrangements", history: "Travel history", invitation: "Invitation letter",
-  support: "Financial support", business: "Business visitor documents",
-};
 
 export function evidenceArchiveIndex(files: ExportFile[]) {
   const groups = new Map<string, ExportFile[]>();
@@ -33,13 +27,13 @@ export function evidenceArchiveIndex(files: ExportFile[]) {
   for (const [index, group] of Array.from(groups.values()).entries()) {
     const number = String(index + 1).padStart(2, "0");
     const { evidenceKey } = group[0];
-    lines.push("", `${number} · ${EVIDENCE_LABELS[evidenceKey] ?? evidenceKey} / ${englishLabels[evidenceKey] ?? evidenceKey}`);
+    lines.push("", `${number} · ${EVIDENCE_LABELS[evidenceKey] ?? evidenceKey}`);
     const original = group.find(file => file.role === "original");
     const translations = group.filter(file => file.role === "translation");
     if (!original) lines.push(`原件未勾选 / Original not selected    ${group[0].originalName ?? ""}`);
     for (const file of original ? [original, ...translations] : translations) {
       const media = documentMedia(file.name);
-      if (!media || !validFileSize(file.size)) throw new Error("Invalid archive entry");
+      if (!media || !validStoredFileSize(file.size)) throw new Error("Invalid archive entry");
       const extension = media === "image/jpeg" ? "jpg" : media.split("/")[1];
       const role = file.role === "original" ? "original" : `translation-${translations.indexOf(file) + 1}`;
       const path = `${number}-${role}.${extension}`;

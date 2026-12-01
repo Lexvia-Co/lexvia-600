@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import cleanup from "../functions/cleanup";
 import { buildEvidenceFile, identifyFile, inspectStoredFile, readExactBytes, recordFileFailure, signDownload, signUpload, verifyAndPublish } from "../lib/workspace/storage";
-import { MAX_FILE_BYTES, validEvidenceChange, validFileName, validFileSize } from "../lib/workspace/storage-policy";
+import { MAX_FILE_BYTES, validEvidenceChange, validFileName, validFileSize, validStoredFileSize } from "../lib/workspace/storage-policy";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZsAAAAASUVORK5CYII=", "base64");
 const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
@@ -15,7 +15,8 @@ test("supported names, size boundaries, and identifiable file bytes", () => {
     assert.equal(validFileName(name), false);
   }
   for (const n of [0, -1, 1.5, Infinity, NaN, MAX_FILE_BYTES + 1]) assert.equal(validFileSize(n), false);
-  assert.equal(validFileSize(MAX_FILE_BYTES), true);
+  assert.equal(MAX_FILE_BYTES, 4_000_000);
+  assert.equal(validFileSize(4_000_000), true);
   assert.equal(identifyFile(pdf), "application/pdf");
   assert.equal(identifyFile(png), "image/png");
   assert.equal(identifyFile(jpeg), "image/jpeg");
@@ -30,6 +31,10 @@ test("downloaded byte count is bounded even when Content-Length is absent or wro
   await assert.rejects(readExactBytes(new Response(stream()), 1));
   await assert.rejects(readExactBytes(new Response(stream()), 3));
   await assert.rejects(readExactBytes(new Response(stream(), { headers: { "content-length": "9" } }), 2));
+  const legacySize = 4_000_001;
+  const legacy = new Uint8Array(legacySize);
+  await assert.rejects(readExactBytes(new Response(legacy), legacySize));
+  assert.equal((await readExactBytes(new Response(legacy), legacySize, validStoredFileSize)).length, legacySize);
 });
 
 test("legacy metadata preserves unknowns and only exposes applicable applicant choices", () => {
@@ -69,6 +74,8 @@ test("reserve a bounded staging PUT, then publish only server-checked bytes", as
     if (oldEnv[key] === undefined) delete process.env[key]; else process.env[key] = oldEnv[key];
   } });
   const id = randomUUID();
+  await assert.rejects(signUpload(id, 4_000_001));
+  await assert.rejects(verifyAndPublish({ id, size: 4_000_001, fileName: "a.pdf", mediaType: "application/pdf" }));
   const url = new URL(await signUpload(id, pdf.length));
   assert.equal(url.pathname, `/assets/workspace/staging/${id}`);
   assert.equal(url.searchParams.get("X-Amz-Expires"), "300");

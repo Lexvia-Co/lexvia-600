@@ -4,7 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { discardPendingUpload, finalizeUpload, inspectDocumentFile, removeDocument, reserveUpload, updateDocumentDetails } from "@/data/documents";
 import { RESERVATION_LIFETIME, WorkspaceError } from "@/data/workspace-state";
-import { EVIDENCE_LABELS } from "@/lib/workspace/model";
+import { isUploadCategory } from "@/lib/workspace/model";
 import { inspectStoredFile, InvalidUpload, recordFileFailure, signUpload, verifyAndPublish, type FileOperation } from "@/lib/workspace/storage";
 import {
   UPLOAD_URL_SECONDS, documentMedia, isDocumentId, validEvidenceChange, validFileName, validFileSize,
@@ -42,8 +42,11 @@ function refreshFiles(id: string) {
 
 export async function beginEvidenceUpload(applicationId: string, input: UploadInput): Promise<UploadTicket> {
   const { userId } = await auth.protect();
+  if (typeof input?.size === "number" && !validFileSize(input.size)) {
+    return { ok: false, retryable: false, message: "请选择有内容且不超过 4 MB 的文件。" };
+  }
   if (!isDocumentId(applicationId) || !input || !isDocumentId(input.requestId)
-    || typeof input.evidenceKey !== "string" || !Object.hasOwn(EVIDENCE_LABELS, input.evidenceKey)
+    || typeof input.evidenceKey !== "string" || !isUploadCategory(input.evidenceKey)
     || !validFileName(input.fileName) || !validFileSize(input.size)
     || (input.role !== "original" && input.role !== "translation")
     || (input.role === "original" ? input.originalId !== null : !isDocumentId(input.originalId))) {
@@ -70,7 +73,7 @@ export async function finishEvidenceUpload(applicationId: string, documentId: st
     refreshFiles(applicationId);
     return { ok: true };
   } catch (error) {
-    if (error instanceof InvalidUpload) {
+    if (error instanceof InvalidUpload || error instanceof WorkspaceError && error.code === "invalid") {
       try {
         await discardPendingUpload(userId, applicationId, documentId);
       } catch {

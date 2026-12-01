@@ -7,11 +7,12 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { beginEvidenceUpload, deleteEvidenceFile, finishEvidenceUpload, inspectEvidenceFile, updateEvidenceDetails } from "@/app/applications/[id]/upload-actions";
 import { ACCEPT_DOCUMENTS, type EvidenceDetailsChange, type EvidenceFile } from "@/lib/workspace/storage-policy";
+import { EVIDENCE_LABELS } from "@/lib/workspace/model";
 import { EvidenceFileChecks } from "./evidence-file-checks";
 import { queueFiles, uploadQueuedFiles, type FileQueueState, type QueuedFile } from "./evidence-upload-queue";
 
 function fileSize(size: number) {
-  return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
+  return size < 1_000_000 ? `${Math.ceil(size / 1000)} KB` : `${(size / 1_000_000).toFixed(2)} MB`;
 }
 
 export function EvidenceDownload({ file }: { file: EvidenceFile }) {
@@ -25,9 +26,10 @@ export function EvidenceDownload({ file }: { file: EvidenceFile }) {
 }
 
 export function EvidenceFiles({
-  applicationId, evidenceKey, files, onFileQueueChange,
+  applicationId, evidenceKey, files, allowUpload, onMarkNotApplicable, onFileQueueChange,
 }: {
-  applicationId: string; evidenceKey: string; files: EvidenceFile[];
+  applicationId: string; evidenceKey: string; files: EvidenceFile[]; allowUpload: boolean;
+  onMarkNotApplicable?: (value: boolean) => void;
   onFileQueueChange?: (key: string, state: FileQueueState) => void;
 }) {
   const router = useRouter();
@@ -72,7 +74,7 @@ export function EvidenceFiles({
   }
 
   async function upload(entries: QueuedFile[]) {
-    if (busyRef.current || !entries.length) return;
+    if (!allowUpload || busyRef.current || !entries.length) return;
     busyRef.current = true;
     setOperation("uploading");
     setNotice("正在上传…");
@@ -146,19 +148,19 @@ export function EvidenceFiles({
     return (
       <section id={`file-${file.id}`} tabIndex={-1} aria-label={file.name} className="evidence-file">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-xs text-muted-foreground">{file.role === "translation" ? "英文译本" : "原件"}</span>
+          <span className="text-xs text-muted-foreground">{file.role === "translation" ? "英文译本（English translation）" : "原件（original document）"}</span>
           <EvidenceDownload file={file} />
           <span className="text-xs text-muted-foreground">{fileSize(file.size)}</span>
           {confirmId === file.id ? (
             <span className="flex flex-wrap items-center gap-2 text-sm">
-              {hasTranslations ? "移除原件也会移除它的英文译本。确认移除？" : "确认移除这个文件？"}
+              {hasTranslations ? "移除原件（original document）也会移除它的英文译本（English translation）。确认移除？" : "确认移除这个文件？"}
               <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => remove(file)}>确认移除</Button>
               <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmId(null)}>取消</Button>
             </span>
           ) : <Button type="button" variant="ghost" size="sm" aria-label={`移除 ${file.name}`}
             disabled={busy} onClick={() => setConfirmId(file.id)}>移除</Button>}
         </div>
-        <EvidenceFileChecks file={file} files={files} busy={busy}
+        <EvidenceFileChecks file={file} files={files} busy={busy} allowUpload={allowUpload}
           onChange={change => updateCheck(file, change)} onInspect={() => updateCheck(file)}
           onChoose={() => chooseFor(original ?? null)} onTranslate={() => chooseFor(file)} />
       </section>
@@ -167,6 +169,17 @@ export function EvidenceFiles({
 
   return (
     <div className="grid min-w-0 gap-3">
+      {onMarkNotApplicable && <div>
+        <Field orientation="horizontal">
+          <input id={`na-${evidenceKey}`} type="checkbox" checked={!allowUpload} disabled={busy || selection.length > 0}
+            aria-describedby={selection.length ? `${controlId}-applicability` : undefined}
+            onChange={event => onMarkNotApplicable(event.target.checked)} />
+          <FieldLabel htmlFor={`na-${evidenceKey}`}>不适用<span className="sr-only"> · {EVIDENCE_LABELS[evidenceKey]}</span></FieldLabel>
+        </Field>
+        {!!selection.length && <FieldDescription id={`${controlId}-applicability`}>
+          请先上传或移除已选文件，再更改适用状态。
+        </FieldDescription>}
+      </div>}
       {originals.length > 0 && (
         <ul aria-label="已保存的文件" className="grid gap-2 text-sm">
           {originals.map(file => (
@@ -179,24 +192,24 @@ export function EvidenceFiles({
           ))}
         </ul>
       )}
-      <input type="file" hidden ref={additionalInput} multiple accept={ACCEPT_DOCUMENTS} disabled={busy}
+      {allowUpload && <><input type="file" hidden ref={additionalInput} multiple accept={ACCEPT_DOCUMENTS} disabled={busy}
         onChange={event => selectFiles(event.currentTarget, additionalTarget.current)} />
       <Field className="gap-1.5">
-        <FieldLabel htmlFor={`${controlId}-file`}>选择原件</FieldLabel>
+        <FieldLabel htmlFor={`${controlId}-file`}>选择原件（original document）</FieldLabel>
         <Input type="file" id={`${controlId}-file`} accept={ACCEPT_DOCUMENTS} multiple disabled={busy}
           aria-describedby={`${controlId}-limits`} onChange={event => selectFiles(event.currentTarget, null)} />
-        <FieldDescription id={`${controlId}-limits`}>PDF、JPEG 或 PNG，每个最多 10 MiB。每份申请最多 40 个文件，合计 100 MiB。</FieldDescription>
-      </Field>
+        <FieldDescription id={`${controlId}-limits`}>PDF、JPEG 或 PNG，每个最多 4 MB（4,000,000 字节）。每份申请最多 40 个文件，合计 100 MiB。</FieldDescription>
+      </Field></>}
       {selection.length > 0 && <ul aria-label="上传队列" className="grid gap-3 text-sm">
         {selection.map(entry => <li key={entry.requestId} className="grid gap-1">
           <p className="break-all"><strong>{entry.file.name}</strong> · {fileSize(entry.file.size)}</p>
-          <p>{entry.original ? `「${entry.original.name}」的英文译本` : "原件"} · {{
+          <p>{entry.original ? `「${entry.original.name}」的英文译本（English translation）` : "原件（original document）"} · {{
             ready: "待上传", uploading: "上传中", failed: "上传未完成", rejected: "需要更换",
           }[entry.state]}</p>
           {entry.message && <p className="text-destructive">{entry.message}</p>}
           <div className="flex flex-wrap gap-2">
             {entry.state === "failed" && <Button type="button" size="sm" variant="outline"
-              aria-label={`重试上传 ${entry.file.name}`} disabled={busy} onClick={() => upload([entry])}>重试上传</Button>}
+              aria-label={`重试上传 ${entry.file.name}`} disabled={busy || !allowUpload} onClick={() => upload([entry])}>重试上传</Button>}
             <Button type="button" size="sm" variant="ghost" aria-label={`从队列移除 ${entry.file.name}`}
               disabled={busy} onClick={() => {
                 setSelection(current => current.filter(item => item.requestId !== entry.requestId));
@@ -205,7 +218,7 @@ export function EvidenceFiles({
           </div>
         </li>)}
       </ul>}
-      {uploadable.length > 0 && <div><Button type="button" size="sm" disabled={busy}
+      {allowUpload && uploadable.length > 0 && <div><Button type="button" size="sm" disabled={busy}
         onClick={() => upload(uploadable)}>上传所选文件（{uploadable.length}）</Button></div>}
       <p role="status" className="text-sm empty:hidden">{notice}</p>
     </div>

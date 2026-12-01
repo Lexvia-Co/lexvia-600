@@ -1,6 +1,6 @@
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { EVIDENCE_LABELS, evidenceFor, type Answers } from "@/lib/workspace/model";
+import { EVIDENCE_LABELS, REQUIRED_EVIDENCE_KEYS, evidenceFor, isRequiredEvidence, isUploadCategory, missingRequiredEvidence, type Answers } from "@/lib/workspace/model";
 import type { EvidenceFile } from "@/lib/workspace/storage-policy";
 import { documentIssues, isReferenceFile } from "@/lib/workspace/document-checks";
 import { EvidenceFiles } from "./evidence-files";
@@ -17,7 +17,13 @@ export function checklistGroups(answers: Answers, notes: Record<string, string>,
   return { rules, inactive };
 }
 
-export function evidenceStatus(files: EvidenceFile[] = [], note = "") {
+export function missingEvidence(files: GroupedFiles, notApplicable: Record<string, boolean>) {
+  const originals = Object.keys(files).filter(key => files[key].some(file => file.role === "original" && !file.referenceOnly));
+  return missingRequiredEvidence(new Set(originals), notApplicable);
+}
+
+export function evidenceStatus(files: EvidenceFile[] = [], note = "", notApplicable = false) {
+  if (notApplicable) return "不适用";
   if (files.length) {
     const flagged = files.filter(file => documentIssues(file, files).length > 0).length;
     const reference = files.filter(file => isReferenceFile(file, files)).length;
@@ -27,17 +33,19 @@ export function evidenceStatus(files: EvidenceFile[] = [], note = "") {
   return note.trim() ? "仅有说明" : "待整理";
 }
 
-export function EvidenceChecklist({ applicationId, answers, files, notes, onChange, expiry, onFileQueueChange }: {
+export function EvidenceChecklist({ applicationId, answers, files, notes, notApplicable, onApplicabilityChange, onChange, expiry, onFileQueueChange }: {
   applicationId: string; answers: Answers; files: GroupedFiles; notes: Record<string, string>;
+  notApplicable: Record<string, boolean>; onApplicabilityChange: (key: string, value: boolean) => void;
   onChange: (key: string, value: string) => void; expiry: string;
   onFileQueueChange?: (key: string, state: FileQueueState) => void;
 }) {
   const {rules, inactive} = checklistGroups(answers, notes, files);
-  const withFiles = rules.filter(({key}) => files[key]?.length).length;
-  const notesOnly = rules.filter(({key}) => !files[key]?.length && notes[key]?.trim()).length;
+  const missing = new Set<string>(missingEvidence(files, notApplicable));
   function contents(key: string) {
     return <>
-      <EvidenceFiles applicationId={applicationId} evidenceKey={key} files={files[key] ?? []} onFileQueueChange={onFileQueueChange} />
+      <EvidenceFiles applicationId={applicationId} evidenceKey={key} files={files[key] ?? []}
+        onMarkNotApplicable={isRequiredEvidence(key) ? value => onApplicabilityChange(key, value) : undefined}
+        allowUpload={isUploadCategory(key) && !notApplicable[key]} onFileQueueChange={onFileQueueChange} />
       <Field><FieldLabel htmlFor={`note-${key}`}>补充说明（选填）</FieldLabel>
         <Textarea id={`note-${key}`} name={`note-${key}`} rows={2}
           aria-describedby={`note-help-${key}`} value={notes[key] ?? ""} maxLength={4000}
@@ -48,18 +56,20 @@ export function EvidenceChecklist({ applicationId, answers, files, notes, onChan
   }
   return <div className="workspace-stack">
     <div className="grid gap-2">
-      <p>上传后，VBER 会检查文件能否读取、大小是否合适、PDF 是否受保护，以及非英文原件是否配有英文译本。递交时，请按你在 ImmiAccount 看到的清单上传材料。</p>
+      <p>请为 VBER 必填项上传原件（original document），或选择“不适用”。递交时，以你在 ImmiAccount 看到的清单为准。</p>
     </div>
     <p className="workspace-meta">这份申请将于 {expiry} 到期。请在到期前下载需要的文件。</p>
-    <p className="workspace-progress-label">共 {rules.length} 项材料 · {withFiles} 项已有文件 · {notesOnly} 项仅有说明</p>
+    <p className="workspace-progress-label">VBER 必填项已处理 {REQUIRED_EVIDENCE_KEYS.length - missing.size} / {REQUIRED_EVIDENCE_KEYS.length} 项</p>
     {rules.map((rule) => <details className="workspace-item" key={rule.key}>
-      <summary id={`evidence-${rule.key}`}>{rule.title}<span className="workspace-meta">{evidenceStatus(files[rule.key], notes[rule.key])}</span></summary>
+      <summary id={`evidence-${rule.key}`}>{rule.title}<span className="workspace-meta">
+        {isRequiredEvidence(rule.key) && (missing.has(rule.key) ? "必填 · 待补充 · " : "必填 · ")}
+        {evidenceStatus(files[rule.key], notes[rule.key], notApplicable[rule.key])}</span></summary>
       <div className="workspace-stack"><p>{rule.description}</p>
         {contents(rule.key)}
       </div>
     </details>)}
     {inactive.length > 0 && <section className="workspace-stack"><h3>先前保存的材料</h3>
-      <p>改过行程或费用安排后，之前添加的文件和说明仍保存在这里。</p>
+      <p>清单变动前保存的文件和说明都可以在这里查看。</p>
       {inactive.map((key) => <details key={key} className="workspace-item"><summary id={`evidence-${key}`}>{EVIDENCE_LABELS[key] ?? key}<span className="workspace-meta">{evidenceStatus(files[key], notes[key])}</span></summary>
         <div className="workspace-stack">{contents(key)}</div></details>)}
     </section>}

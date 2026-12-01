@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { getDatabase } from "../lib/neon/database";
+import { REQUIRED_EVIDENCE_KEYS } from "../lib/workspace/model";
 import { readExportSelection, reserveEvidenceExport } from "./evidence-export";
 import { applicantDetails, applicationAccounts, applications, assistantUsage, documents, storageCleanup } from "../src/db/schema";
 import { assistantQuotaKey, authorizeAssistantTurn, expireGuestCounters } from "./assistant-usage";
@@ -277,13 +278,75 @@ test("legacy PDF inspection retries transient failures and only inspects an owne
 });
 
 test("concurrent reservations respect count and byte limits including pending files", async () => {
-  for (const [size, maximum] of [[1, 40], [10 * 1024 * 1024, 10]]) {
+  for (const [size, maximum] of [[1, 40], [4_000_000, 26]]) {
     const id = await newDraft();
     for (let i = 0; i < maximum - 1; i++) await reserve(id, upload({ size }));
     const contenders = await Promise.allSettled([reserve(id, upload({ size })), reserve(id, upload({ size }))]);
     assert.equal(contenders.filter(row => row.status === "fulfilled").length, 1);
     assert.equal(contenders.find(row => row.status === "rejected")?.reason.code, "quota");
     await deleteApplication(owner, id);
+  }
+});
+
+test("nine evidence requirements need a ready original or a saved applicability choice", async () => {
+  const id = await newDraft();
+  const bank = "bankStatements";
+  const eightNotApplicable = Object.fromEntries(REQUIRED_EVIDENCE_KEYS.filter(key => key !== bank).map(key => [key, true]));
+  const partial = await saveApplication(owner, id, 1, { lastStep: "evidence", notApplicable: eightNotApplicable,
+    notes: { [bank]: "will upload" } });
+  assert.deepEqual((await getApplication(owner, id))?.notApplicable, eightNotApplicable);
+  const advance = { lastStep: "templates", requireCompleteEvidence: true } as const;
+  const file = await reserve(id, upload({ evidenceKey: bank, size: 4_000_000 }));
+  await assert.rejects(saveApplication(owner, id, partial.revision, advance), { keys: [bank] });
+  await finalizeUpload(owner, id, file.id, async () => "clear");
+  const translation = await reserve(id, upload({ evidenceKey: bank, kind: "translation", originalId: file.id }));
+  await finalizeUpload(owner, id, translation.id, async () => "clear");
+  await updateDocumentDetails(owner, id, file.id, { referenceOnly: true });
+  await assert.rejects(saveApplication(owner, id, partial.revision, advance), { keys: [bank] });
+  await updateDocumentDetails(owner, id, file.id, { referenceOnly: false });
+  const complete = await saveApplication(owner, id, partial.revision, advance);
+  assert.equal(complete.lastStep, "templates");
+  await assert.rejects(saveApplication(owner, id, complete.revision,
+    { ...advance, notApplicable: { enrolment: false } }), { keys: ["enrolment"] });
+  assert.equal((await getApplication(owner, id))?.notApplicable.enrolment, true);
+  // Applicants can choose to upload immediately after unchecking a saved opt-out.
+  const enrolment = await reserve(id, upload({ evidenceKey: "enrolment" }));
+  await finalizeUpload(owner, id, enrolment.id, async () => "clear");
+  await saveApplication(owner, id, complete.revision, { ...advance, notApplicable: { enrolment: false } });
+  const resumed = await getApplication(owner, id);
+  assert.equal(resumed?.notApplicable.enrolment, undefined);
+  assert.equal(resumed?.notes[bank], "will upload");
+});
+
+test("originals and translations use a decimal 4 MB limit; retired categories reject new uploads", async () => {
+  const id = await newDraft();
+  const file = await reserve(id, upload({ evidenceKey: "nationalId", size: 4_000_000 }));
+  await finalizeUpload(owner, id, file.id, async () => "clear");
+  for (const role of [{ kind: "original" }, { kind: "translation", originalId: file.id }] as const) {
+    await assert.rejects(reserve(id, upload({ ...role, evidenceKey: "nationalId", size: 4_000_001 })), { code: "invalid" });
+    for (const evidenceKey of ["return", "finances", "history"]) {
+      await assert.rejects(reserve(id, upload({ ...role, evidenceKey })), { code: "invalid" });
+    }
+  }
+});
+
+test("previously saved evidence remains accessible while obsolete pending uploads cannot finalize", async () => {
+  const id = await newDraft();
+  for (const state of ["ready", "pending"] as const) {
+    const [file] = await db.insert(documents).values({ applicationId: id, ownerId: owner, requestId: randomUUID(),
+      evidenceKey: "finances", kind: "original", fileName: "old.pdf", mediaType: "application/pdf", size: 8_000_000, state })
+      .returning({ id: documents.id });
+    if (state === "ready") {
+      assert.equal((await readUpload(owner, id, file.id))?.size, 8_000_000);
+      const [record] = await readExportSelection(owner, id, [file.id]);
+      assert.equal(record.evidenceKey, "finances");
+      assert.equal(await readUpload(other, id, file.id), null);
+    } else {
+      await assert.rejects(finalizeUpload(owner, id, file.id, async () => assert.fail()), { code: "invalid" });
+      await discardPendingUpload(owner, id, file.id);
+      ids.add(file.id);
+      assert.equal(await readUpload(owner, id, file.id), null);
+    }
   }
 });
 
@@ -377,4 +440,46 @@ test("cleanup removes abandoned uploads and retries an interrupted deletion", as
   });
   assert.deepEqual(removed.sort(), ["final", "staging"]);
   assert.equal((await db.select().from(storageCleanup).where(eq(storageCleanup.documentId, abandoned.id))).length, 0);
+});
+
+test("essay leases deduplicate, respect ownership, discard stale responses and protect saved edits", async () => {
+  const { reserveEssayGeneration, finishEssayGeneration } = await import("./essay-generation");
+  const id = await newDraft();
+  const facts = {
+    givenNames: "Synthetic", birthDate: "1990-01-01", citizenshipCountry: "CN", residenceCountry: "CN",
+    email: "synthetic@example.invalid", passportExpiry: "2090-01-01", purpose: "holiday", arrivalDate: "2028-04-01",
+    departureDate: "2028-04-03", visaRefusal: "no", payer: "self", fundingAmount: "1000", fundingCurrency: "AUD",
+    fundingSources: ["savings"], employmentStatus: "retired", returnPlans: ["home"],
+  };
+  assert.equal((await reserveEssayGeneration(owner, id, "openai")).status, "incomplete");
+  await saveApplication(owner, id, 1, { answers: facts, lastStep: "templates" });
+  await assert.rejects(reserveEssayGeneration(other, id, "openai"), { code: "unavailable" });
+  const parallel = await Promise.all([reserveEssayGeneration(owner, id, "openai"), reserveEssayGeneration(owner, id, "openai")]);
+  assert.deepEqual(parallel.map(result => result.status).sort(), ["pending", "reserved"]);
+  const first = parallel.find(result => result.status === "reserved")!;
+  assert.equal((await reserveEssayGeneration(owner, id, "local")).status, "pending");
+  await saveApplication(owner, id, 2, { answers: { cities: ["hobart"] }, lastStep: "templates" });
+  assert.equal(await finishEssayGeneration(owner, id, first.token, "openai", first.outlines), "changed");
+  assert.deepEqual((await getApplication(owner, id))!.templates, {});
+  const second = await reserveEssayGeneration(owner, id, "openai");
+  assert.equal(second.status, "reserved");
+  await saveApplication(owner, id, 3, { templates: { itinerary: { body: "Manually written itinerary", fingerprint: "legacy" } }, lastStep: "templates" });
+  const cooldown = Date.now() + 60_000;
+  assert.equal(await finishEssayGeneration(owner, id, second.token, "openai", second.outlines, cooldown), "fallback");
+  assert.equal((await reserveEssayGeneration(owner, id, "openai")).status, "fallback");
+  const draft = await getApplication(owner, id);
+  assert.equal(draft?.templates.itinerary?.body, "Manually written itinerary");
+  assert.ok(draft?.templates.itinerary?.mandarin?.includes("霍巴特"));
+  assert.equal(draft?.templates.employment?.source, "local");
+  // A form opened before generation can still save its own language without reverting the untouched version.
+  assert.equal(draft?.revision, 4);
+  const update = await saveApplication(owner, id, 4, { templates: { employment: {
+    mandarin: "Manually checked Mandarin", mandarinFingerprint: draft!.templates.employment!.mandarinFingerprint,
+  } }, lastStep: "templates" });
+  assert.equal(update.revision, 5);
+  assert.equal((await getApplication(owner, id))!.templates.employment!.body, draft!.templates.employment!.body);
+  await assert.rejects(saveApplication(owner, id, 4, { lastStep: "visit" }), { code: "conflict" });
+  assert.equal((await reserveEssayGeneration(owner, id, "local")).status, "ready");
+  await db.update(applications).set({ expiresAt: new Date(0) }).where(eq(applications.id, id));
+  await assert.rejects(finishEssayGeneration(owner, id, second.token, "openai", second.outlines), { code: "unavailable" });
 });

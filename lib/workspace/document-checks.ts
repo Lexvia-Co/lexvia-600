@@ -13,11 +13,11 @@ export const DOCUMENT_CHECK_GUIDANCE = {
 
 const findings = {
   documentSize: { message: "这份文件超过 ImmiAccount 的 5 MB 上限。", action: "选择较小的副本" },
-  portraitSize: { message: "个人证件照的文件大小应在 70 KB 至 3.5 MB 之间。", action: "选择合适大小的照片" },
-  portraitFormat: { message: "ImmiAccount 的个人证件照需要使用 JPG 格式。", action: "选择 JPG 副本" },
+  portraitSize: { message: "个人证件照（passport-style photograph）的文件大小应在 70 KB 至 3.5 MB 之间。", action: "选择合适大小的照片" },
+  portraitFormat: { message: "ImmiAccount 的个人证件照（passport-style photograph）需要使用 JPG 格式。", action: "选择 JPG 副本" },
   useUnknown: { message: "请确认图片用途，以便按对应的大小要求检查。", action: "选择图片用途" },
-  languageUnknown: { message: "这份原件的语言尚未确认。", action: "选择原件语言" },
-  translationMissing: { message: "这份非英文原件还没有对应的英文译本。", action: "添加英文译本" },
+  languageUnknown: { message: "这份原件（original document）的语言尚未确认。", action: "选择原件（original document）的语言" },
+  translationMissing: { message: "这份非英文原件（original document）还没有对应的英文译本（English translation）。", action: "添加英文译本（English translation）" },
   pdfUnknown: { message: "这份 PDF 尚未检查能否读取或是否受保护。", action: "检查 PDF" },
   pdfSecured: { message: "这份 PDF 受保护，ImmiAccount 无法接收。", action: "选择未加密的副本" },
   pdfUnreadable: { message: "无法读取这份 PDF 的文档结构。", action: "选择可打开的副本" },

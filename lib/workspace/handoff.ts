@@ -8,13 +8,36 @@ export const transferLabels = {
   email: "Email address",
   arrivalDate: "Planned arrival date",
   departureDate: "Planned final departure date",
+  cities: "Planned destinations",
+  activities: "Planned activities",
+  stays: "Accommodation arrangements",
+  visaRefusal: "Previous visa refusal",
+  refusalDetails: "Details of visa refusal",
+  citizenshipCountry: "Citizenship",
+  citizenshipOther: "Other citizenship",
+  residenceCountry: "Country of residence",
+  residenceOther: "Other country or territory of residence",
+  fundingAmount: "Estimated travel budget",
+  fundingCurrency: "Currency",
+  currencyOther: "Other currency",
+  fundingSources: "Sources of funds",
+  employmentStatus: "Employment status",
+  occupationDetails: "Employment or study details",
+  returnPlans: "Plans after return",
+  returnOther: "Other plans after return",
+  relationshipType: "Relationship to applicant",
+  relationshipOther: "Relationship details",
+  fundingOther: "Other funding source",
   travelHistory: "Travel history",
   accommodation: "Accommodation arrangements",
   fundingDetails: "Funds available for the visit",
   occupation: "Occupation",
 } as const satisfies Partial<Record<AnswerKey, string>>;
 
-export const wordingKeys = ["travelHistory", "accommodation", "fundingDetails", "occupation"] as const;
+export const wordingKeys = [
+  "citizenshipOther", "residenceOther", "currencyOther", "refusalDetails", "occupationDetails", "returnOther", "relationshipOther", "fundingOther",
+  "travelHistory", "accommodation", "fundingDetails", "occupation",
+] as const;
 export type WordingKey = typeof wordingKeys[number];
 export type EnglishEntry = { text: string; confirmed: boolean };
 export type EnglishWording = Partial<Record<WordingKey, EnglishEntry>>;

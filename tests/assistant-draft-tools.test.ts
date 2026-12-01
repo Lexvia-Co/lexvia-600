@@ -7,10 +7,27 @@ function saved(answers: Partial<Answers> = {}) {
   return buildAssistantDraftSnapshot({
     answers: { ...emptyAnswers(), arrivalDate: "2028-02-28", departureDate: "2028-03-02",
       fundingDetails: "旅行总预算：AUD 3,600，来自工资储蓄。", ...answers },
-    documents: [{ evidenceKey: "passport" }],
+    documents: [{ evidenceKey: "passport", kind: "original", referenceOnly: false }],
     expiresAt: new Date("2028-04-12T00:00:00Z"),
   });
 }
+
+test("missing evidence excludes waived categories and looks for a non-reference original", () => {
+  const draft = buildAssistantDraftSnapshot({
+    answers: emptyAnswers(), expiresAt: new Date("2028-04-12T00:00:00Z"),
+    notApplicable: { retirementCertificate: true },
+    documents: [
+      { evidenceKey: "nationalId", kind: "original", referenceOnly: false },
+      { evidenceKey: "leaveLetter", kind: "translation", referenceOnly: false },
+      { evidenceKey: "bankStatements", kind: "original", referenceOnly: true },
+      { evidenceKey: "finances", kind: "original", referenceOnly: false },
+    ],
+  });
+  const missing = draft.categoriesWithoutFiles.join("、");
+  assert.doesNotMatch(missing, /退休证|身份证|旅行资金/);
+  assert.match(missing, /准假信/);
+  assert.match(missing, /银行对账单（bank statement）/);
+});
 
 test("draft date and budget follow-ups use the saved facts and UTC calendar days", () => {
   const draft = saved();
@@ -26,7 +43,7 @@ test("draft date and budget follow-ups use the saved facts and UTC calendar days
   const night = ask("那平均每晚多少钱？", length.topic);
   assert.match(night.text, /3,600澳元 ÷ 3 晚.*1,200澳元/);
   assert.match(ask("每天呢？", night.topic).text, /3,600澳元 ÷ 4 天.*900澳元/);
-  assert.match(ask("还缺哪些材料？", "uploads").text, /旅行资金/);
+  assert.match(ask("还缺哪些材料？", "uploads").text, /银行对账单/);
   assert.match(ask("都有哪几份已经上传的？", "missing-files").text, /1 份/);
 });
 
@@ -79,7 +96,7 @@ test("a compound question reads dates, average and missing files from the same s
   assert.equal(answer?.topic, "missing-files");
   assert.match(answer.text, /2028-02-28.*2028-03-02/);
   assert.match(answer.text, /每晚约 1,200澳元/);
-  assert.match(answer.text, /还没有上传文件.*旅行资金/);
+  assert.match(answer.text, /仍需上传原件.*银行对账单/);
   assert.match(answerSavedDraftTurn("根据我保存的行程，算算一共几天？", "visit", draft)!.text, /4 天、3 晚/);
   const mixed = answerSavedDraftTurn("我的预算是多少，获签概率多高？", "visit", draft);
   assert.equal(mixed?.topic, "budget");

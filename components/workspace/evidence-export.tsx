@@ -9,7 +9,9 @@ import { EVIDENCE_LABELS } from "@/lib/workspace/model";
 import type { EvidenceFile } from "@/lib/workspace/storage-policy";
 import type { GroupedFiles } from "./evidence-checklist";
 
-export function EvidenceExport({ applicationId, files }: { applicationId: string; files: GroupedFiles }) {
+export function EvidenceExport({ applicationId, files, notApplicable }: {
+  applicationId: string; files: GroupedFiles; notApplicable: Record<string, boolean>;
+}) {
   const [choices, setChoices] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -17,11 +19,12 @@ export function EvidenceExport({ applicationId, files }: { applicationId: string
   const form = useRef<HTMLFormElement>(null);
   const groups = Object.entries(files).flatMap(([key, entries]) => entries.filter(file => file.role === "original")
     .map(original => ({ key, entries, original, translations: entries.filter(file => file.originalId === original.id) })));
-  const checked = (file: EvidenceFile, entries: EvidenceFile[]) => choices[file.id] ?? !isReferenceFile(file, entries);
-  const selectedGroups = groups.filter(({ original, translations, entries }) =>
-    [original, ...translations].some(file => checked(file, entries)));
-  const selected = selectedGroups.flatMap(({ original, translations, entries }) =>
-    [original, ...translations].filter(file => checked(file, entries)).map(file => file.id));
+  const checked = (file: EvidenceFile, entries: EvidenceFile[], key: string) =>
+    choices[file.id] ?? (!notApplicable[key] && !isReferenceFile(file, entries));
+  const selectedGroups = groups.filter(({ original, translations, entries, key }) =>
+    [original, ...translations].some(file => checked(file, entries, key)));
+  const selected = selectedGroups.flatMap(({ original, translations, entries, key }) =>
+    [original, ...translations].filter(file => checked(file, entries, key)).map(file => file.id));
 
   async function download() {
     if (exporting.current) return;
@@ -52,16 +55,16 @@ export function EvidenceExport({ applicationId, files }: { applicationId: string
     }
   }
 
-  function choice(file: EvidenceFile, entries: EvidenceFile[]) {
+  function choice(file: EvidenceFile, entries: EvidenceFile[], key: string) {
     return <FieldLabel key={file.id} htmlFor={`export-${file.id}`} className="min-h-12 min-w-0 items-center">
       <input id={`export-${file.id}`} name="document" value={file.id} type="checkbox"
-        className="size-4 shrink-0 accent-primary" checked={checked(file, entries)}
+        className="size-4 shrink-0 accent-primary" checked={checked(file, entries, key)}
         onChange={event => {
           const selected = event.currentTarget.checked;
           setChoices(current => ({ ...current, [file.id]: selected }));
           setNotice("");
         }} />
-      <span className="break-all">{file.role === "original" ? "原件" : "英文译本"} · {file.name}
+      <span className="break-all">{file.role === "original" ? "原件（original document）" : "英文译本（English translation）"} · {file.name}
         {isReferenceFile(file, entries) && "（仅供留存）"}</span>
     </FieldLabel>;
   }
@@ -70,7 +73,7 @@ export function EvidenceExport({ applicationId, files }: { applicationId: string
     <h2 id="export-title">下载递交材料包</h2>
     {groups.length ? <form aria-labelledby="export-title" ref={form} method="post" className="workspace-stack"
       onSubmit={event => { event.preventDefault(); void download(); }}>
-      <p>解压 ZIP 后，按中英对照目录找到原件和译本，再依照 ImmiAccount 的清单逐份上传。请保留一份本地副本。</p>
+      <p>解压 ZIP 后，按中英对照目录找到原件（original document）和英文译本（English translation），再依照 ImmiAccount 的清单逐份上传。请保留一份本地副本。</p>
       <p className="workspace-meta">要下载的文件 *（至少选择一份）</p>
       <FieldGroup className="gap-3">{groups.map(group => {
         const { key, entries, original, translations } = group;
@@ -78,12 +81,12 @@ export function EvidenceExport({ applicationId, files }: { applicationId: string
         return <FieldSet disabled={busy} key={original.id} className="gap-0">
           <FieldLegend variant="label" className="break-all">{number > 0 && `${String(number).padStart(2, "0")} · `}
             {EVIDENCE_LABELS[key] ?? key} · {original.name}</FieldLegend>
-          {choice(original, entries)}
-          {translations.map(file => choice(file, entries))}
+          {choice(original, entries, key)}
+          {translations.map(file => choice(file, entries, key))}
         </FieldSet>;
       })}</FieldGroup>
       <div><Button disabled={busy} type="submit">下载所选文件（{selected.length}）</Button></div>
       <p role="status" className="workspace-meta empty:hidden">{notice}</p>
-    </form> : <p>添加证明材料后，可以在这里下载原件和英文译本。</p>}
+    </form> : <p>添加证明材料（supporting documents）后，可以在这里选择要下载的文件。</p>}
   </section>;
 }

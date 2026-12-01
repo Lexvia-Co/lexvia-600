@@ -3,14 +3,15 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import {
-  createApplication, deleteApplication, getApplicationAccount, resumeApplication, saveApplication, type ApplicationRegistration,
+  createApplication, deleteApplication, getApplicationAccount, MissingEvidenceError, resumeApplication, saveApplication, type ApplicationRegistration,
 } from "@/data/applications";
 import type { SaveInput, SaveResult } from "@/components/workspace/editor-types";
 import {
-  EVIDENCE_LABELS, MAX_TEMPLATE_LENGTH, STEP_FIELDS, STEPS, TEMPLATE_LABELS, normalizeAnswers, validateStep,
+  EVIDENCE_LABELS, STEP_FIELDS, STEPS, isRequiredEvidence, normalizeAnswers, validAnswerValue, validateStep, type AnswerKey,
 } from "@/lib/workspace/model";
 import { isDocumentId } from "@/lib/workspace/storage-policy";
 import { validEnglishWording } from "@/lib/workspace/handoff";
+import { validEssayEdits } from "@/lib/workspace/essays";
 import { isRegistrationMode, isTripPurpose, isValidAge, isValidCount } from "@/lib/workspace/draft-start";
 
 const invalid = { ok: false as const, message: "提交的信息有误，请检查后重试。" };
@@ -82,35 +83,33 @@ export async function saveDraft(input: SaveInput): Promise<SaveResult> {
   const { id, step, destination, revision, notes, templates, englishWording } = input;
   if (englishWording !== undefined && (step !== "review" || !validEnglishWording(englishWording))) return invalid;
   const fields = STEP_FIELDS[step];
-  let answers = input.answers;
+  const answers = input.answers;
   if (answers !== undefined) {
     if (!record(answers) || !fields.length || Object.entries(answers).some(([key, value]) =>
-      !fields.some((field) => field === key) || typeof value !== "string" || value.length > 4000)) return invalid;
-    const normalized = normalizeAnswers(answers);
-    if (answers.purpose !== undefined && answers.purpose !== "" && !isTripPurpose(answers.purpose)) return invalid;
-    if (answers.payer !== undefined && !["", "self", "host", "other", "shared"].includes(answers.payer)) return invalid;
-    answers = Object.fromEntries(Object.keys(answers).map((key) => [key, normalized[key as keyof typeof normalized]]));
+      !fields.some(field => field === key) || !validAnswerValue(key as AnswerKey, value))) return invalid;
     if (input.continue) {
-      const errors = validateStep(step, normalized);
+      const errors = validateStep(step, normalizeAnswers(answers));
       if (Object.keys(errors).length) return { ok: false, message: "请检查标出的信息后继续。", errors };
     }
   } else if (fields.length && input.continue) return invalid;
   if (notes !== undefined && (step !== "evidence" || !record(notes) ||
       Object.entries(notes).some(([key, note]) =>
         !Object.hasOwn(EVIDENCE_LABELS, key) || typeof note !== "string" || note.length > 4000))) return invalid;
-  if (templates !== undefined && (step !== "templates" || !record(templates) ||
-      Object.entries(templates).some(([key, value]) =>
-        !Object.hasOwn(TEMPLATE_LABELS, key) || !record(value) ||
-        typeof value.body !== "string" || value.body.length > MAX_TEMPLATE_LENGTH ||
-        typeof value.fingerprint !== "string" || value.fingerprint.length > 128 ||
-        Object.keys(value).some((part) => part !== "body" && part !== "fingerprint")))) return invalid;
+  const notApplicable = input.notApplicable;
+  if (notApplicable !== undefined && (step !== "evidence" || !record(notApplicable) ||
+      Object.entries(notApplicable).some(([key, value]) => !isRequiredEvidence(key) || typeof value !== "boolean"))) return invalid;
+  if (templates !== undefined && (step !== "templates" || !validEssayEdits(templates))) return invalid;
   try {
-    const saved = await saveApplication(userId, id, revision, { lastStep: destination, answers, notes, templates, englishWording });
+    const saved = await saveApplication(userId, id, revision, { lastStep: destination, answers, notes, templates, englishWording,
+      notApplicable, requireCompleteEvidence: step === "evidence" && input.continue });
     revalidatePath("/applications");
     revalidatePath(`/applications/${id}/${step}`);
     if (destination !== step) revalidatePath(`/applications/${id}/${destination}`);
     return { ok: true, revision: saved.revision, updatedAt: saved.updatedAt.toISOString(), expiresAt: saved.expiresAt.toISOString() };
   } catch (error) {
+    if (error instanceof MissingEvidenceError) {
+      return { ok: false, evidenceKey: error.keys[0], message: `还有 ${error.keys.length} 项材料待补充。请上传原件（original document）或选择“不适用”。` };
+    }
     return mutationError(error, "save");
   }
 }

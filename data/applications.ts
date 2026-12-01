@@ -1,10 +1,11 @@
 import "server-only";
 import { and, asc, eq, gt } from "drizzle-orm";
 import { getDatabase } from "../lib/neon/database";
-import { emptyAnswers, GUIDE_VERSION, normalizeAnswers, type Answers, type Step, type TemplateKind } from "../lib/workspace/model";
+import { emptyAnswers, GUIDE_VERSION, isRequiredEvidence, missingRequiredEvidence, normalizeAnswers, type Answers, type Step } from "../lib/workspace/model";
 import type { RegistrationMode, TripPurpose } from "../lib/workspace/draft-start";
 import { invalidateChangedWording, type EnglishWording } from "../lib/workspace/handoff";
-import { applicantDetails, applicationAccounts, applications, documents, evidenceItems, type SavedTemplate } from "../src/db/schema";
+import { mergeEssayEdits, type EssayEdits } from "../lib/workspace/essays";
+import { applicantDetails, applicationAccounts, applications, documents, evidenceItems } from "../src/db/schema";
 import { discardApplication, lockApplication, newExpiry, ownedDraft, validId, WorkspaceError } from "./workspace-state";
 export { WorkspaceError } from "./workspace-state";
 
@@ -56,11 +57,12 @@ export async function getApplication(ownerId: string, id: string) {
     if (!draft || draft.expiresAt.getTime() <= Date.now()) return null;
     const [details] = await tx.select({ answers: applicantDetails.answers, englishWording: applicantDetails.englishWording }).from(applicantDetails)
       .where(and(eq(applicantDetails.applicationId, id), eq(applicantDetails.ownerId, ownerId)));
-    const items = await tx.select({ key: evidenceItems.evidenceKey, note: evidenceItems.note }).from(evidenceItems)
+    const items = await tx.select({ key: evidenceItems.evidenceKey, note: evidenceItems.note, notApplicable: evidenceItems.notApplicable }).from(evidenceItems)
       .where(and(eq(evidenceItems.applicationId, id), eq(evidenceItems.ownerId, ownerId)));
     const files = await tx.select(fileSummary).from(documents).where(and(eq(documents.applicationId, id),
       eq(documents.ownerId, ownerId), eq(documents.state, "ready"))).orderBy(asc(documents.createdAt));
     return { ...draft, answers: normalizeAnswers(details?.answers), englishWording: details?.englishWording ?? {}, documents: files,
+      notApplicable: Object.fromEntries(items.filter(item => item.notApplicable).map(item => [item.key, true])) as Record<string, boolean>,
       notes: Object.fromEntries(items.map(item => [item.key, item.note])) as Record<string, string> };
   });
 }
@@ -95,7 +97,15 @@ export interface ApplicationChanges {
   answers?: Partial<Answers>;
   englishWording?: EnglishWording;
   notes?: Record<string, string>;
-  templates?: Partial<Record<TemplateKind, SavedTemplate>>;
+  notApplicable?: Record<string, boolean>;
+  requireCompleteEvidence?: boolean;
+  templates?: EssayEdits;
+}
+
+export class MissingEvidenceError extends Error {
+  constructor(public readonly keys: string[]) {
+    super("Required evidence is incomplete");
+  }
 }
 
 export async function saveApplication(ownerId: string, id: string, revision: number, changes: ApplicationChanges) {
@@ -107,18 +117,37 @@ export async function saveApplication(ownerId: string, id: string, revision: num
       const [old] = await tx.select({ answers: applicantDetails.answers, englishWording: applicantDetails.englishWording })
         .from(applicantDetails).where(scope);
       if (!old) throw new WorkspaceError("unavailable");
-      const answers = normalizeAnswers({ ...old.answers, ...changes.answers });
-      const englishWording = invalidateChangedWording({ ...old.englishWording, ...changes.englishWording }, old.answers, answers);
+      const previous = normalizeAnswers(old.answers);
+      const answers = normalizeAnswers({ ...previous, ...changes.answers });
+      const englishWording = invalidateChangedWording({ ...old.englishWording, ...changes.englishWording }, previous, answers);
       await tx.update(applicantDetails).set({ answers, englishWording }).where(scope);
     }
-    for (const [evidenceKey, note] of Object.entries(changes.notes ?? {})) {
-      await tx.insert(evidenceItems).values({ ownerId, applicationId: id, evidenceKey, note })
-        .onConflictDoUpdate({ target: [evidenceItems.applicationId, evidenceItems.evidenceKey], set: { note },
+    const evidenceKeys = new Set([...Object.keys(changes.notes ?? {}), ...Object.keys(changes.notApplicable ?? {})]);
+    for (const evidenceKey of evidenceKeys) {
+      const note = changes.notes?.[evidenceKey];
+      const notApplicable = changes.notApplicable?.[evidenceKey];
+      if (notApplicable !== undefined && (!isRequiredEvidence(evidenceKey) || typeof notApplicable !== "boolean")) {
+        throw new WorkspaceError("invalid");
+      }
+      const entry = { note, notApplicable };
+      await tx.insert(evidenceItems).values({ ownerId, applicationId: id, evidenceKey, ...entry })
+        .onConflictDoUpdate({ target: [evidenceItems.applicationId, evidenceItems.evidenceKey], set: entry,
           setWhere: eq(evidenceItems.ownerId, ownerId) });
+    }
+    if (changes.requireCompleteEvidence) {
+      const originals = await tx.select({ key: documents.evidenceKey }).from(documents).where(and(
+        eq(documents.applicationId, id), eq(documents.ownerId, ownerId), eq(documents.state, "ready"),
+        eq(documents.kind, "original"), eq(documents.referenceOnly, false),
+      ));
+      const waived = await tx.select({ key: evidenceItems.evidenceKey }).from(evidenceItems).where(and(
+        eq(evidenceItems.applicationId, id), eq(evidenceItems.ownerId, ownerId), eq(evidenceItems.notApplicable, true),
+      ));
+      const missing = missingRequiredEvidence(new Set(originals.map(file => file.key)), Object.fromEntries(waived.map(item => [item.key, true])));
+      if (missing.length) throw new MissingEvidenceError(missing);
     }
     const now = new Date();
     const [changed] = await tx.update(applications).set({
-      lastStep: changes.lastStep, templates: { ...draft.templates, ...changes.templates },
+      lastStep: changes.lastStep, templates: mergeEssayEdits(draft.templates, changes.templates),
       revision: revision + 1, updatedAt: now,
     }).where(ownedDraft(ownerId, id)).returning(summary);
     return changed;

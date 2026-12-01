@@ -7,7 +7,7 @@ import type { FileInspection } from "./document-checks";
 import { inspectPdf } from "./pdf-inspection";
 import { createEvidenceArchive, type ExportFile } from "./evidence-archive";
 import {
-  DOWNLOAD_URL_SECONDS, UPLOAD_URL_SECONDS, isDocumentId, validFileName, validFileSize,
+  DOWNLOAD_URL_SECONDS, UPLOAD_URL_SECONDS, isDocumentId, validFileName, validFileSize, validStoredFileSize,
   type DocumentMedia, type DocumentRole, type EvidenceFile,
 } from "./storage-policy";
 
@@ -133,9 +133,13 @@ export async function removeObject(id: string, kind: ObjectKind) {
   if (!response.ok && response.status !== 404) throw new Error("Storage deletion failed");
 }
 
-export async function readExactBytes(response: Response, size: number) {
+export async function readExactBytes(response: Response, size: number, validSize = validFileSize) {
+  if (!validSize(size)) {
+    await response.body?.cancel();
+    throw new InvalidUpload();
+  }
   const reader = response.body?.getReader();
-  if (!reader || !validFileSize(size)) throw new InvalidUpload();
+  if (!reader) throw new InvalidUpload();
   const length = response.headers.get("content-length");
   if (length !== null && Number(length) !== size) {
     await reader.cancel();
@@ -190,7 +194,7 @@ export async function inspectStoredFile(doc: { id: string; size: number; mediaTy
   if (response.status === 404) return "unreadable";
   if (!response.ok) throw new Error("Storage read failed");
   try {
-    return await inspectFile(await readExactBytes(response, doc.size), doc.mediaType);
+    return await inspectFile(await readExactBytes(response, doc.size, validStoredFileSize), doc.mediaType);
   } catch (error) {
     if (error instanceof InvalidUpload) return "unreadable";
     throw error;

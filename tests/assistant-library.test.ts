@@ -3,6 +3,23 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { reviewedPassages, searchPassages } from "../lib/workspace/assistant-library";
 import { STEPS, type Step } from "../lib/workspace/model";
+import { bilingualMaterialTerms } from "../lib/workspace/material-terms";
+
+test("the assistant links new workspace instructions to their current controls", () => {
+  for (const [question, anchor] of [
+    ["银行流水的英文译本应该放在哪里？", "evidence-bankStatements"],
+    ["拒签记录在哪里填？", "visaRefusal"],
+    ["怎样生成三份双语申请文书？", "itinerary"],
+    ["VBER 单个文件最大可以多大？", "evidence-passport"],
+  ]) assert.equal(searchPassages(question)[0]?.anchor, anchor, question);
+});
+
+test("material names in Mandarin replies use one gloss per complete term", () => {
+  const text = "核对护照所有盖章页、银行对账单（bank statement）和原件的英文译本。";
+  const formatted = "核对护照所有盖章页（all stamped passport pages）、银行对账单（bank statement）和原件（original document）的英文译本（English translation）。";
+  assert.equal(bilingualMaterialTerms(text), formatted);
+  assert.equal(bilingualMaterialTerms(formatted), formatted);
+});
 
 const evaluation = readFileSync(new URL("./fixtures/assistant-pilot-evaluation.md", import.meta.url), "utf8");
 const questions = [...evaluation.matchAll(/^\| \d+ \| (\w+) \| ([^|]+) \| ([\w.-]+) \|$/gm)];

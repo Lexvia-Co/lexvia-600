@@ -18,7 +18,7 @@ test("duplicate upload names stay paired across interleaved originals, translati
     ["b", "02-original.pdf"], ["c", "02-translation-1.pdf"], ["f", "03-translation-1.pdf"],
   ]);
   for (const { path } of entries) assert.ok(index.includes(path + "    银行流水.pdf"));
-  assert.match(index, /旅行资金 \/ Travel funds/);
+  assert.match(index, /旅行资金（travel funds）/);
   assert.match(index, /原件未勾选 \/ Original not selected    原件.pdf/);
 });
 

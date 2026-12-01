@@ -28,7 +28,7 @@ test("saved draft answers distinguish general requirements, uploaded files, miss
   const draft = buildAssistantDraftSnapshot({
     answers: { ...emptyAnswers(), familyName: "Private surname", email: "private@example.com",
       purpose: "holiday", payer: "self", fundingDetails: "预算 1 万元，来自工资储蓄", arrivalDate: "2027-03-14", destinations: "墨尔本和悉尼" },
-    documents: [{ evidenceKey: "passport" }, { evidenceKey: "trip" }, { evidenceKey: "trip" }],
+    documents: [{ evidenceKey: "passport", kind: "original", referenceOnly: false }, { evidenceKey: "trip", kind: "original", referenceOnly: false }, { evidenceKey: "trip", kind: "original", referenceOnly: false }],
     expiresAt: new Date("2027-04-01T00:00:00Z"),
   });
   const ask = (question: string) => answerSavedDraftQuestion(question, "visit", draft);
@@ -40,9 +40,9 @@ test("saved draft answers distinguish general requirements, uploaded files, miss
   assert.match(ask("我的旅行预算是多少？")!, /预算 1 万元，来自工资储蓄/);
   assert.match(ask("我填的预算是多少钱？")!, /预算 1 万元/);
   assert.match(ask("我填的资金来源是什么？")!, /工资储蓄/);
-  assert.match(ask("我已经上传了哪些材料？")!, /3 份文件.*旅行计划 2 份/);
-  assert.match(ask("申请里还有哪些材料没上传？")!, /旅行资金/);
-  assert.doesNotMatch(ask("申请里还有哪些材料没上传？")!, /护照|亲友邀请信/);
+  assert.match(ask("我已经上传了哪些材料？")!, /3 份文件.*旅行计划（travel plans） 2 份/);
+  assert.match(ask("申请里还有哪些材料没上传？")!, /银行对账单/);
+  assert.doesNotMatch(ask("申请里还有哪些材料没上传？")!, /护照个人资料页|亲友邀请信/);
   assert.match(ask("这一步还有哪些没填？")!, /离澳日期/);
   assert.doesNotMatch(ask("这一步还有哪些没填？")!, /邀请人|护照姓名|抵澳日期/);
   assert.equal(ask("我需要上传什么材料？"), null);

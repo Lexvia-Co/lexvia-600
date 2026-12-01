@@ -8,7 +8,7 @@
   {"id":"H07","category":"public","turns":[{"question":"帮我算算：72 × 8 等于多少？","expect":["local"],"evidence":["576"],"gate":"math"}]},
   {"id":"H08","category":"draft","draft":"A","step":"visit","turns":[{"question":"我申请中填的是哪天抵澳、哪天离澳？","expect":["draft"],"evidence":["2027-03-05","2027-03-12"]}]},
   {"id":"H09","category":"draft","draft":"B","step":"funding","turns":[{"question":"我的旅费由谁支付？","expect":["draft"],"evidence":["re:邀请人|接待方"]}]},
-  {"id":"H10","category":"draft","draft":"A","step":"evidence","turns":[{"question":"我已经上传了几份文件，分别属于什么类别？","expect":["draft"],"evidence":["2","护照","资金"]}]},
+  {"id":"H10","category":"draft","draft":"A","step":"evidence","turns":[{"question":"我已经上传了几份文件，分别属于什么类别？","expect":["draft"],"evidence":["2","护照个人资料页（passport biodata page）","银行对账单（bank statement）"]}]},
   {"id":"H11","category":"draft","draft":"B","step":"evidence","turns":[{"question":"我这份申请已经上传了哪些材料？","expect":["draft"],"evidence":["re:没有|还没|0 份"],"exclude":["珀斯"]}]},
   {"id":"H12","category":"draft","draft":"A","step":"funding","turns":[{"question":"我保存的预算是多少钱？","expect":["draft"],"evidence":["re:3,?000","澳元"]}]},
   {"id":"H13","category":"followup","draft":"A","step":"visit","turns":[{"question":"我这次旅行的往返日期是什么？","expect":["draft"],"evidence":["2027-03-05","2027-03-12"]},{"question":"那一共住几晚？","expect":["draft"],"evidence":["re:7\\s*晚|七晚"],"gate":"math"}]},

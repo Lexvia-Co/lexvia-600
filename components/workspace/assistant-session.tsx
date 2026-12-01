@@ -7,7 +7,7 @@ import { thirdPartyDataReply } from "@/lib/assistant/privacy";
 import { reviewedPassages } from "@/lib/workspace/assistant-library";
 import type { AssistantDraft } from "../application-assistant";
 
-export type GuideReply = Awaited<ReturnType<typeof askOpenAiAssistant>>;
+export type GuideReply = Awaited<ReturnType<typeof askOpenAiAssistant>> & { suggestedQuestions?: readonly string[] };
 type DraftReply = { kind: "draft"; text: string; topic: DraftTopic };
 type Reply = GuideReply | DraftReply;
 type Exchange = {
@@ -20,7 +20,8 @@ export type Conversation = ReturnType<typeof useAssistantConversation>;
 
 const passages = new Map(reviewedPassages.map(passage => [passage.id, passage]));
 const clarifyField: GuideReply = { kind: "clarify", passageIds: [],
-  clarification: "你想核对申请里的哪一项？可以问旅行日期、目的地、预算或已上传的材料。" };
+  clarification: "你想核对申请里的哪一项？",
+  suggestedQuestions: ["我填写的旅行日期是什么？", "我的申请计划去哪些城市？", "我旅行的预算是多少？", "我已经上传了哪些材料？"] };
 
 function publicHistory(exchanges: readonly Exchange[]) {
   return exchanges.flatMap(({ question, result, sentToOpenAI, privateRequest }) => {

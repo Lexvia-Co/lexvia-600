@@ -5,7 +5,7 @@ import { DraftAssistantBridge } from "@/components/application-assistant";
 import { DraftEditor } from "@/components/workspace/draft-editor";
 import type { GroupedFiles } from "@/components/workspace/evidence-checklist";
 import { buildEvidenceFile } from "@/lib/workspace/storage";
-import { STEP_FIELDS, STEPS } from "@/lib/workspace/model";
+import { STEP_FIELDS, STEPS, legacyFields } from "@/lib/workspace/model";
 import { answerProgress } from "@/lib/workspace/step-progress";
 import { buildAssistantDraftSnapshot } from "@/lib/assistant/draft-answers";
 
@@ -28,7 +28,7 @@ export default async function DraftPage({ params }: { params: Promise<{id: strin
       (files[item.evidenceKey] ??= []).push(buildEvidenceFile(item, id));
     }
   }
-  const keys = step === "evidence" ? ["purpose", "payer"] as const : STEP_FIELDS[step];
+  const keys = step === "evidence" ? ["purpose", "payer"] as const : [...STEP_FIELDS[step], ...legacyFields(step, draft.answers)];
   const answers = needsTemplates ? draft.answers : Object.fromEntries(keys.map((key) => [key, draft.answers[key]]));
   return (
     <>
@@ -39,6 +39,7 @@ export default async function DraftPage({ params }: { params: Promise<{id: strin
         progress={{ identity: answerProgress("identity", draft.answers), visit: answerProgress("visit", draft.answers),
           funding: answerProgress("funding", draft.answers) }}
         initialNotes={needsEvidence ? draft.notes : {}} initialTemplates={needsTemplates ? draft.templates : {}}
+        initialNotApplicable={needsEvidence ? draft.notApplicable : {}}
         updatedAt={draft.updatedAt.toISOString()} expiresAt={draft.expiresAt.toISOString()} files={files} />
     </>
   );

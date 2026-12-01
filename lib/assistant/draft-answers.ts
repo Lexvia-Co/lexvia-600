@@ -1,13 +1,14 @@
 import { TRIP_PURPOSES, isTripPurpose } from "../workspace/draft-start";
 import { searchPassages } from "../workspace/assistant-library";
-import { ANSWER_LABELS, EVIDENCE_LABELS, STEP_LABELS, evidenceFor, validateStep, validDate,
+import { ANSWER_LABELS, answerDisplay, EVIDENCE_LABELS, STEP_LABELS, missingRequiredEvidence, validateStep, validDate,
   type AnswerKey, type Answers, type Step } from "../workspace/model";
 import { ANSWER_STEPS } from "../workspace/step-progress";
 import { numberPattern, readNumber } from "./local-conversation";
 
 type DraftSource = {
   answers: Answers;
-  documents: readonly { evidenceKey: string }[];
+  documents: readonly { evidenceKey: string; kind: "original" | "translation"; referenceOnly: boolean }[];
+  notApplicable?: Record<string, boolean>;
   expiresAt: Date;
 };
 
@@ -16,25 +17,35 @@ const payerLabels: Readonly<Record<string, string>> = {
 };
 
 // Derived in the owner-checked draft page. Only these saved facts reach the assistant.
-export function buildAssistantDraftSnapshot({ answers, documents, expiresAt }: DraftSource) {
+export function buildAssistantDraftSnapshot({ answers, documents, expiresAt, notApplicable = {} }: DraftSource) {
   const steps = ANSWER_STEPS.map(step => ({
     step,
     pending: (Object.keys(validateStep(step, answers)) as AnswerKey[]).map(key =>
-      key === "familyName" && !answers.familyName && !answers.givenNames ? "护照姓名" : ANSWER_LABELS[key]),
+      key === "familyName" && !answers.familyName && !answers.givenNames ? "护照（passport）姓名" : ANSWER_LABELS[key]),
   }));
   const counts = new Map<string, number>();
-  for (const file of documents) counts.set(file.evidenceKey, (counts.get(file.evidenceKey) ?? 0) + 1);
+  const originals = new Set<string>();
+  for (const file of documents) {
+    counts.set(file.evidenceKey, (counts.get(file.evidenceKey) ?? 0) + 1);
+    if (file.kind === "original" && !file.referenceOnly) originals.add(file.evidenceKey);
+  }
+  const funding = [
+    answers.fundingAmount && "总预算 " + answers.fundingAmount + " " +
+      (answers.fundingCurrency === "other" ? answers.currencyOther : answerDisplay("fundingCurrency", answers.fundingCurrency)),
+    answerDisplay("fundingSources", answers.fundingSources),
+    answers.fundingSources.includes("other") && answers.fundingOther,
+  ].filter(Boolean).join("，");
   return {
     purpose: isTripPurpose(answers.purpose) ? TRIP_PURPOSES[answers.purpose] : "",
     payer: Object.hasOwn(payerLabels, answers.payer) ? payerLabels[answers.payer] : "",
     arrival: validDate(answers.arrivalDate) ? answers.arrivalDate : "",
     departure: validDate(answers.departureDate) ? answers.departureDate : "",
-    destinations: answers.destinations.trim(),
-    funding: answers.fundingDetails.trim(),
+    destinations: answerDisplay("cities", answers.cities) || answers.destinations.trim(),
+    funding: funding || answers.fundingDetails.trim(),
     expires: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(expiresAt),
     steps,
     uploads: Array.from(counts, ([key, count]) => ({ title: EVIDENCE_LABELS[key] ?? "其他材料", count })),
-    categoriesWithoutFiles: evidenceFor(answers).filter(rule => !counts.has(rule.key)).map(rule => rule.title),
+    categoriesWithoutFiles: missingRequiredEvidence(originals, notApplicable).map(key => EVIDENCE_LABELS[key]),
   };
 }
 
@@ -228,25 +239,25 @@ function describeSavedTopic(topic: DraftTopic, q: string, step: Step, draft: Ass
       return `当前 VBER 申请有效期至 ${draft.expires}（北京时间）。`;
     case "missing-files":
       return draft.categoriesWithoutFiles.length
-        ? `这份申请的材料清单中，以下类别还没有上传文件：${draft.categoriesWithoutFiles.join("、")}。递交时请核对自己 ImmiAccount 里要求的材料。`
-        : "这份申请清单中的每个材料类别都已上传文件。请在自己的 ImmiAccount 核对递交要求。";
+        ? `以下 VBER 必填项仍需上传原件（original document）或选择“不适用”：${draft.categoriesWithoutFiles.join("、")}。递交时请核对自己 ImmiAccount 里要求的材料。`
+        : "VBER 必填项均已上传原件（original document）或标记为不适用。请在自己的 ImmiAccount 核对递交要求。";
     case "uploads": {
-      if (!draft.uploads.length) return "这份申请还没有已上传的文件。你可以在「证明材料」按类别添加原件和英文译本。";
+      if (!draft.uploads.length) return "这份申请还没有已上传的文件。你可以在「证明材料（supporting documents）」按类别添加原件（original document）和英文译本（English translation）。";
       const total = draft.uploads.reduce((sum, group) => sum + group.count, 0);
-      return `这份申请已上传 ${total} 份文件：${draft.uploads.map(group => `${group.title} ${group.count} 份`).join("、")}。可以在「证明材料」查看文件名。`;
+      return `这份申请已上传 ${total} 份文件：${draft.uploads.map(group => `${group.title} ${group.count} 份`).join("、")}。可以在「证明材料（supporting documents）」查看文件名。`;
     }
     case "progress":
       return describeProgress(q, step, draft);
     case "dates":
       return `申请中的抵澳日期：${draft.arrival || "尚未填写"}。离澳日期：${draft.departure || "尚未填写"}。可以在「赴澳安排」核对。`;
     case "destinations":
-      return draft.destinations ? `申请中「想去的地方和想做的事」填写的是：${draft.destinations}` : "这份申请还没有填写目的地或活动。可以到「赴澳安排」补充。";
+      return draft.destinations ? `申请中保存的目的地是：${draft.destinations}` : "这份申请还没有选择目的地。可以到「赴澳安排」补充。";
     case "purpose":
       return draft.purpose ? `这份申请保存的赴澳目的是「${draft.purpose}」。` : "这份申请还没有选择赴澳目的。可以到「赴澳安排」填写。";
     case "payer":
       return draft.payer ? `这份申请的旅行付费方式是「${draft.payer}」。` : "这份申请还没有填写由谁支付旅行费用。可以到「费用与回国安排」选择。";
     case "budget":
-      return draft.funding ? `申请中「预计花费和资金来源」填写的是：${draft.funding}` : "这份申请还没有填写预计花费和资金来源。可以到「费用与回国安排」补充。";
+      return draft.funding ? `申请中保存的旅行预算和资金来源是：${draft.funding}` : "这份申请还没有填写预计花费和资金来源。可以到「费用与回国安排」补充。";
   }
 }
 

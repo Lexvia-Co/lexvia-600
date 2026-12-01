@@ -18,7 +18,11 @@ export const realtimeProbes = pgTable("lexvia_realtime_probes", {
   marker: text().notNull(),
 });
 
-export type SavedTemplate = { body: string; fingerprint: string };
+export type SavedTemplate = {
+  body: string; fingerprint: string; source?: "openai" | "local"; edited?: boolean;
+  mandarin?: string; mandarinFingerprint?: string; mandarinSource?: "openai" | "local"; mandarinEdited?: boolean;
+};
+export type EssayGeneration = { token: string; fingerprint: string; until: number; failed?: boolean };
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
 export const applications = pgTable("applications", {
@@ -30,6 +34,7 @@ export const applications = pgTable("applications", {
   lastStep: text("last_step").$type<Step>().notNull().default("identity"),
   revision: integer().notNull().default(1),
   templates: jsonb().$type<Partial<Record<TemplateKind, SavedTemplate>>>().notNull().default({}),
+  essayGeneration: jsonb("essay_generation").$type<EssayGeneration>(),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
   expiresAt: time("access_expires_at").notNull(),
@@ -57,6 +62,7 @@ export const evidenceItems = pgTable("evidence_items", {
   ownerId: text("owner_id").notNull(),
   evidenceKey: text("evidence_key").notNull(),
   note: text().notNull().default(""),
+  notApplicable: boolean("not_applicable").notNull().default(false),
 }, table => [primaryKey({ columns: [table.applicationId, table.evidenceKey] })]);
 
 export const documents = pgTable("documents", {

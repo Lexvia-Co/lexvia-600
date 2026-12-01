@@ -12,6 +12,7 @@ import { MessageScroller, MessageScrollerButton, MessageScrollerContent, Message
 import { Textarea } from "@/components/ui/textarea";
 import type { AssistantDraft } from "@/components/application-assistant";
 import { reviewedPassages, type ReviewedPassage } from "@/lib/workspace/assistant-library";
+import { bilingualMaterialTerms } from "@/lib/workspace/material-terms";
 import { STEP_LABELS } from "@/lib/workspace/model";
 import { assistantQuotaMessage } from "./assistant-quota-message";
 import { useAssistantConversation, type Conversation, type GuideReply } from "./assistant-session";
@@ -36,15 +37,15 @@ function ChatIcon() {
   </svg>;
 }
 
-function GuideAnswer({ result, draft, onNavigate }: {
-  result: GuideReply; draft: AssistantDraft | null; onNavigate: () => void;
+function GuideAnswer({ result, draft, onNavigate, onAsk, pending }: {
+  result: GuideReply; draft: AssistantDraft | null; onNavigate: () => void; onAsk: (question: string) => void; pending: boolean;
 }) {
   const passages = result.passageIds.flatMap(id => passagesById.get(id) ?? []);
   function source(passage: ReviewedPassage) {
     return <div className={styles.sources}>
       {passage.publisher === "VBER" || passage.kind !== "guide" || passage.id === "aftercare.vevo"
-        ? <a href={passage.source} target="_blank" rel="noreferrer">{passage.publisher ?? "Home Affairs"} · {passage.sourceSection}</a>
-        : <span>Home Affairs · {passage.sourceSection}</span>}
+        ? <a href={passage.source} target="_blank" rel="noreferrer">{passage.publisher ?? "Home Affairs"} · {bilingualMaterialTerms(passage.sourceSection)}</a>
+        : <span>Home Affairs · {bilingualMaterialTerms(passage.sourceSection)}</span>}
       {draft && passage.kind !== "referral" && <Link prefetch={false}
         href={`/applications/${draft.draftId}/${passage.step}#${passage.anchor}`} onClick={() => {
           onNavigate();
@@ -53,25 +54,29 @@ function GuideAnswer({ result, draft, onNavigate }: {
           const details = target?.closest("details");
           if (details) details.open = true;
           target?.focus();
-        }}>{passage.action}</Link>}
+        }}>{bilingualMaterialTerms(passage.action)}</Link>}
     </div>;
   }
   if (result.kind === "answered") {
     if (result.paragraphs?.length) return result.paragraphs.map((paragraph, index) => {
       const passage = passagesById.get(paragraph.passageId);
-      return <div key={index}><p>{paragraph.text}</p>{passage && source(passage)}</div>;
+      return <div key={index}><p>{bilingualMaterialTerms(paragraph.text)}</p>{passage && source(passage)}</div>;
     });
     return <>
-      {result.text ? <p>{result.text}</p> : passages.map(passage => <p key={passage.id}>{passage.answer}</p>)}
+      {result.text ? <p>{bilingualMaterialTerms(result.text)}</p> : passages.map(passage => <p key={passage.id}>{bilingualMaterialTerms(passage.answer)}</p>)}
       {passages.map(passage => <div key={passage.id}>{source(passage)}</div>)}
     </>;
   }
   const notice = result.kind === "quota" ? assistantQuotaMessage(result.quota) : result.clarification ?? guideLabels[result.kind];
-  return <><p>{notice}</p>
+  return <><p>{bilingualMaterialTerms(notice)}</p>
+    {result.suggestedQuestions && <div className="flex flex-wrap gap-2">
+      {result.suggestedQuestions.map(question => <Button type="button" variant="outline" size="sm"
+        key={question} disabled={pending} onClick={() => onAsk(question)}>{question}</Button>)}
+    </div>}
     {result.kind === "open-draft" && <Link href="/applications" className="text-link" onClick={onNavigate}>打开我的申请</Link>}
     {passages.map(passage => <details className={styles.topic} key={passage.id}>
-      <summary>{passage.question}</summary>
-      <p>{passage.answer}</p>{source(passage)}
+      <summary>{bilingualMaterialTerms(passage.question)}</summary>
+      <p>{bilingualMaterialTerms(passage.answer)}</p>{source(passage)}
     </details>)}
   </>;
 }
@@ -138,7 +143,7 @@ export function PreparationAssistant({ draft, generalConversation }: { draft: As
                     <MessageHeader className={styles.byline}>{result?.kind === "draft" ? "申请中已保存的信息"
                       : result?.provider ? "OpenAI · AI 回复" : sentToOpenAI ? "OpenAI" : result ? "VBER 准备助手" : "申请准备助手"}</MessageHeader>
                     <div className={styles.answer}>{!result ? <p>正在准备回复…</p> : result.kind === "draft" ? <p>{result.text}</p>
-                  : <GuideAnswer result={result} draft={draft} onNavigate={() => {
+                  : <GuideAnswer result={result} draft={draft} pending={pending} onAsk={submit} onNavigate={() => {
                     navigation.current = true; setOpen(false);
                   }} />}</div>
                   </MessageContent></Message>

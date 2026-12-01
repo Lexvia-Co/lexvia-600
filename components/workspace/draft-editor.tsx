@@ -11,6 +11,7 @@ import { isDocumentId } from "@/lib/workspace/storage-policy";
 import { AnswerFields } from "./answer-fields";
 import { EvidenceChecklist, type FileQueueState, type GroupedFiles } from "./evidence-checklist";
 import { TemplateEditor } from "./template-editor";
+import { mergeEssayEdits, type EssayEdits } from "@/lib/workspace/essays";
 import type { EnglishWording, WordingKey } from "@/lib/workspace/handoff";
 import { Aftercare, WorkspaceReview } from "./workspace-review";
 import { formatDate, type AnswerErrors, type SavedTemplates } from "./editor-types";
@@ -18,6 +19,7 @@ import { formatDate, type AnswerErrors, type SavedTemplates } from "./editor-typ
 type Props = {
   id: string; revision: number; step: Step; initialAnswers: Partial<Answers>;
   initialNotes: Record<string, string>; initialTemplates: SavedTemplates;
+  initialNotApplicable: Record<string, boolean>;
   initialWording: EnglishWording;
   files: GroupedFiles; updatedAt: string; expiresAt: string; progress: StepProgress;
 };
@@ -39,7 +41,9 @@ export function DraftEditor(props: Props) {
   const returnTarget = reviewTarget(step, useSearchParams().get("review"));
   const [answers, setAnswers] = useState(() => normalizeAnswers(props.initialAnswers));
   const [notes, setNotes] = useState(props.initialNotes);
-  const [templates, setTemplates] = useState(props.initialTemplates);
+  const [notApplicable, setNotApplicable] = useState(props.initialNotApplicable);
+  const [templateEdits, setTemplateEdits] = useState<EssayEdits>({});
+  const templates = mergeEssayEdits(props.initialTemplates, templateEdits);
   const [englishWording, setEnglishWording] = useState(props.initialWording);
   const [revision, setRevision] = useState(props.revision);
   const [dirty, setDirty] = useState(false);
@@ -65,7 +69,7 @@ export function DraftEditor(props: Props) {
   if (!dirty && props.revision > revision) {
     setAnswers(normalizeAnswers(props.initialAnswers));
     setNotes(props.initialNotes);
-    setTemplates(props.initialTemplates);
+    setNotApplicable(props.initialNotApplicable);
     setEnglishWording(props.initialWording);
     setRevision(props.revision);
     setErrors({});
@@ -131,16 +135,24 @@ export function DraftEditor(props: Props) {
           id, revision, step, destination, continue: advance,
           answers: fields.length ? Object.fromEntries(fields.map((key) => [key, answers[key]])) : undefined,
           notes: step === "evidence" ? notes : undefined,
-          templates: step === "templates" ? templates : undefined,
+          notApplicable: step === "evidence" ? notApplicable : undefined,
+          templates: step === "templates" && Object.keys(templateEdits).length ? templateEdits : undefined,
           englishWording: step === "review" ? confirmedWording ?? englishWording : undefined,
         });
         if (!result.ok) {
           setErrors(result.errors ?? {}); setConflict(!!result.conflict); setMessage(result.message);
           const first = Object.keys(result.errors ?? {})[0];
           if (first) requestAnimationFrame(() => heading.current?.closest(".workspace-current")?.querySelector<HTMLElement>("#" + CSS.escape(first))?.focus());
+          if (result.evidenceKey) {
+            const target = document.getElementById("evidence-" + result.evidenceKey);
+            const group = target?.closest("details");
+            if (group) group.open = true;
+            target?.focus();
+          }
           return;
         }
         setErrors({}); setDirty(false); setRevision(result.revision);
+        if (step === "templates") setTemplateEdits({});
         if (confirmedWording) setEnglishWording(confirmedWording);
         setMessage("已保存申请。");
         if (close) router.push("/applications");
@@ -184,7 +196,6 @@ export function DraftEditor(props: Props) {
           <span aria-hidden="true">{index + 1}</span><span>{STEP_LABELS[item]}</span>
           {(item === "identity" || item === "visit" || item === "funding") &&
             <small>{props.progress[item]}</small>}
-          {item === "templates" && <small>选填</small>}
         </Button>
       </li>)}</ol></CollapsibleContent></Collapsible></nav>
     </aside>
@@ -197,7 +208,9 @@ export function DraftEditor(props: Props) {
       {fields.length ? <form className="workspace-stack" noValidate method="post" onSubmit={(event) => { event.preventDefault(); continueEditing(); }}>
         <fieldset disabled={pending} className="workspace-form-fields"><legend className="sr-only">{STEP_LABELS[step]}</legend>
           <AnswerFields step={step} answers={answers} errors={errors} onChange={(key, value) => {
-            setAnswers((current) => ({ ...current, [key]: value }));
+            setAnswers(current => key === "visaRefusal" && value !== "yes"
+              ? { ...current, visaRefusal: String(value), refusalDetails: "" }
+              : { ...current, [key]: value });
             setErrors((current) => ({ ...current, [key]: undefined })); changed();
           }} />
         </fieldset>
@@ -205,11 +218,13 @@ export function DraftEditor(props: Props) {
       </form> : <>
         <div inert={pending}>
           {step === "evidence" && <EvidenceChecklist applicationId={id} answers={answers} files={files} notes={notes} onFileQueueChange={fileQueueChanged}
+            notApplicable={notApplicable} onApplicabilityChange={(key, value) => { setNotApplicable(current => ({ ...current, [key]: value })); changed(); }}
             expiry={formatDate(props.expiresAt)} onChange={(key, value) => { setNotes((current) => ({...current, [key]: value})); changed(); }} />}
-          {step === "templates" && <TemplateEditor answers={answers} templates={templates} onChange={(kind, entry) => {
-            setTemplates((current) => ({...current, [kind]: entry})); changed();
+          {step === "templates" && <TemplateEditor applicationId={id} answers={answers} templates={templates} onChange={(kind, edit) => {
+            setTemplateEdits(current => ({ ...current, [kind]: { ...current[kind], ...edit } })); changed();
           }} />}
           {step === "review" && <WorkspaceReview applicationId={id} answers={answers} files={files} notes={notes} templates={templates}
+            notApplicable={notApplicable}
             englishWording={englishWording} onWordingChange={editWording}
             onWordingConfirm={(key, text) => save(step, { confirmedWording: { ...englishWording, [key]: { text, confirmed: true } } })}
             onEdit={(target, focus) => save(target, { focus, editFromReview: true })} />}

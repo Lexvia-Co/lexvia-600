@@ -9,6 +9,24 @@ const afterApply = "https://immi.homeaffairs.gov.au/help-support/applying-online
 
 export const additionalSources: readonly ReviewedPassage[] = [
   {
+    id: "workspace.uploads", question: "VBER 单个文件最大可以多大？",
+    answer: "原件和英文译本每份最多 4 MB，可以上传 PDF、JPEG 或 PNG。请按类别上传，不适用于自己的项目可以选「不适用」。ImmiAccount 为每位申请人列出正式递交的要求。",
+    source: "/#workspace-help", publisher: "VBER", sourceSection: "材料整理示例", reviewed: "2026-12-01", kind: "guide",
+    ...evidence, keywords: ["VBER上传限制", "单个文件", "每个文件", "4MB", "4 MB", "VBER文件大小", "文件最大", "材料不适用"],
+  },
+  {
+    id: "workspace.essays", question: "怎样生成三份双语申请文书？",
+    answer: "填好个人信息、赴澳安排和费用与回国安排的必答题后，打开「申请文书」。VBER 会按已保存的回答准备双语行程单、亲友邀请信和在职与准假证明。页面会标出文稿来源。你可以核对、修改、复制或打印每份文稿。",
+    source: "/#workspace-help", publisher: "VBER", sourceSection: "材料整理示例", reviewed: "2026-12-01", kind: "guide",
+    step: "templates", anchor: "itinerary", action: "查看双语文稿", keywords: ["生成文书", "双语申请文书", "双语文书", "三份文书", "文书模板", "自动起草"],
+  },
+  {
+    id: "workspace.refusal", question: "拒签记录在哪里填？",
+    answer: "打开「赴澳安排」，在「你是否曾被拒签？」选择「是」或「否」。选择「是」后，请简要说明拒签情况。",
+    source: "/#workspace-help", publisher: "VBER", sourceSection: "填写行程", reviewed: "2026-12-01", kind: "guide",
+    step: "visit", anchor: "visaRefusal", action: "填写拒签记录", keywords: ["拒签记录在哪", "在哪里填拒签", "填写拒签记录", "拒签记录怎么填"],
+  },
+  {
     id: "workspace.accounts", question: "在 VBER 应该注册哪种账号？",
     answer: "可以选择个人账号、家庭账号或团体账号。在首页申请指南填写年龄、同行人数和赴澳目的后，会看到适合这次行程的账号建议，你也可以自行更改。每个账号可以准备一份申请。",
     source: "/#guide", publisher: "VBER", sourceSection: "首页申请指南 · 选择账号", reviewed: "2026-12-01", kind: "guide",
