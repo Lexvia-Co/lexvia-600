@@ -32,6 +32,7 @@ export interface PilotReply {
   paragraphs?: CitedParagraph[];
   text?: string;
   clarification?: string;
+  suggestedQuestions?: readonly string[];
   quota?: AssistantQuota;
   provider?: AssistantProvider;
   calculated?: true;

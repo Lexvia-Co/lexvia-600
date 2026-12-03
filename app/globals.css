@@ -19,6 +19,7 @@
   --destructive: #a43228;
   --destructive-foreground: #fff;
   --font-editorial: Georgia, "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", STSong, SimSun, serif;
+  --application-help-width: clamp(21rem, 29vw, 26rem);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -76,9 +77,11 @@
 }
 
 .site-header { border-bottom: 1px solid var(--border); }
-.header-inner, .site-nav { display: flex; align-items: center; }
+.header-inner, .site-nav, .site-account { display: flex; align-items: center; }
 .header-inner { justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.25rem; min-height: 4.75rem; padding-block: .65rem; }
-.site-nav { flex-wrap: wrap; gap: clamp(.75rem, 2.6vw, 2.5rem); }
+.site-nav { flex-wrap: wrap; gap: clamp(.75rem, 2.6vw, 2.5rem); margin-inline-start: auto; }
+.site-account { gap: .5rem; }
+.site-account:empty { display: none; }
 
 .wordmark {
   display: inline-flex;
@@ -101,7 +104,7 @@
   color: var(--muted-foreground);
   font-size: .875rem;
 }
-.nav-link:hover, .nav-link[aria-current] {
+.nav-link:hover, .nav-link[aria-current], .nav-link[aria-expanded="true"] {
   color: var(--foreground);
   text-decoration: underline;
   text-underline-offset: .43em;
@@ -151,6 +154,18 @@
   .nav-link { font-size: .81rem; }
   .stream-label { gap: .55rem; font-size: .72rem; letter-spacing: 0; }
   .stream-label::before { width: 1.2rem; }
+}
+
+@media (max-width: 30rem) {
+  .header-inner { display: grid; grid-template-columns: 1fr auto; row-gap: .15rem; }
+  .site-account { grid-area: 1 / 2; }
+  .site-nav { grid-column: 1 / -1; margin: 0; gap: 1.3rem; }
+}
+
+@media screen and (min-width: 72rem) {
+  body:has([data-application-help-open]) :is(.site-header, #page-content) {
+    margin-inline-end: var(--application-help-width);
+  }
 }
 
 @media (forced-colors: active) {

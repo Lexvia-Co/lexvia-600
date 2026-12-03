@@ -3,7 +3,7 @@ import { zhCN } from "@clerk/localizations/zh-CN";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ApplicationAssistantProvider } from "@/components/application-assistant";
+import { ApplicationAssistantProvider, ApplicationHelpButton } from "@/components/application-assistant";
 import { ActiveSiteNavLinks, SiteNavLinks, SiteSignIn } from "@/components/site-nav-links";
 import "./globals.css";
 
@@ -28,22 +28,25 @@ export default function RootLayout({ children }: Readonly<{children: React.React
       <body className="flex min-h-screen flex-col bg-background font-sans text-foreground">
         <ClerkProvider localization={localization} signInUrl="/sign-in" signUpUrl="/sign-up"
           signInFallbackRedirectUrl="/applications" signUpFallbackRedirectUrl="/applications/new">
-          <a className="skip-link" href="#page-content">跳至主要内容</a>
-          <header className="site-header">
-            <div className="public-shell header-inner">
-              <Link href="/" aria-label="VBER 首页" className="wordmark">VBER</Link>
-              <nav className="site-nav" aria-label="主导航">
-                <Suspense fallback={<SiteNavLinks />}>
-                  <ActiveSiteNavLinks />
-                </Suspense>
-                <Suspense>
-                  <Show when="signed-out"><SiteSignIn /></Show>
-                  <Show when="signed-in"><UserButton /></Show>
-                </Suspense>
-              </nav>
-            </div>
-          </header>
           <ApplicationAssistantProvider>
+            <a className="skip-link" href="#page-content">跳至主要内容</a>
+            <header className="site-header">
+              <div className="public-shell header-inner">
+                <Link href="/" aria-label="VBER 首页" className="wordmark">VBER</Link>
+                <nav className="site-nav" aria-label="主导航">
+                  <Suspense fallback={<SiteNavLinks />}>
+                    <ActiveSiteNavLinks />
+                  </Suspense>
+                  <ApplicationHelpButton />
+                </nav>
+                <div className="site-account">
+                  <Suspense>
+                    <Show when="signed-out"><SiteSignIn /></Show>
+                    <Show when="signed-in"><UserButton /></Show>
+                  </Suspense>
+                </div>
+              </div>
+            </header>
             <div id="page-content" tabIndex={-1} className="flex flex-1 flex-col">{children}</div>
           </ApplicationAssistantProvider>
         </ClerkProvider>

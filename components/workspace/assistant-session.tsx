@@ -1,54 +1,50 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { askOpenAiAssistant } from "@/app/assistant/actions";
-import { answerRequestedDraftTools, answerSavedDraftTurn, needsOpenDraft, type DraftTopic } from "@/lib/assistant/draft-answers";
+import { publicConversationContext, reviewedQuestion, reviewedTopic, reviewedTopicAnswer, type ConversationExchange } from "@/lib/assistant/conversation";
+import { answerRequestedDraftTools, answerSavedDraftTurn, needsOpenDraft } from "@/lib/assistant/draft-answers";
 import { thirdPartyDataReply } from "@/lib/assistant/privacy";
-import { reviewedPassages } from "@/lib/workspace/assistant-library";
 import type { AssistantDraft } from "../application-assistant";
 
-export type GuideReply = Awaited<ReturnType<typeof askOpenAiAssistant>> & { suggestedQuestions?: readonly string[] };
-type DraftReply = { kind: "draft"; text: string; topic: DraftTopic };
-type Reply = GuideReply | DraftReply;
-type Exchange = {
-  question: string;
-  result?: Reply;
-  sentToOpenAI?: boolean;
-  privateRequest?: boolean;
-};
+export type GuideReply = Awaited<ReturnType<typeof askOpenAiAssistant>>;
 export type Conversation = ReturnType<typeof useAssistantConversation>;
 
-const passages = new Map(reviewedPassages.map(passage => [passage.id, passage]));
 const clarifyField: GuideReply = { kind: "clarify", passageIds: [],
   clarification: "你想核对申请里的哪一项？",
   suggestedQuestions: ["我填写的旅行日期是什么？", "我的申请计划去哪些城市？", "我旅行的预算是多少？", "我已经上传了哪些材料？"] };
 
-function publicHistory(exchanges: readonly Exchange[]) {
-  return exchanges.flatMap(({ question, result, sentToOpenAI, privateRequest }) => {
-    if (!sentToOpenAI || privateRequest || !result) return [];
-    if (result.kind === "clarify" && result.clarification) {
-      return [{ question, answer: result.clarification, passageIds: [] }];
-    }
-    if (result.kind !== "answered") return [];
-    const answer = result.text ?? result.paragraphs?.map(p => p.text).join("\n")
-      ?? result.passageIds.map(id => passages.get(id)?.answer).filter(Boolean).join("\n");
-    return answer ? [{ question, answer: answer.slice(0, 1600), passageIds: result.passageIds.slice(0, 6) }] : [];
-  }).slice(-3);
-}
-
-export function useAssistantConversation(draft: AssistantDraft | null, initial?: readonly Exchange[]) {
-  const [exchanges, setExchanges] = useState<Exchange[]>(() => initial?.filter(turn => turn.result && turn.result.kind !== "draft" && !turn.privateRequest) ?? []);
+export function useAssistantConversation(draft: AssistantDraft | null, initial?: readonly ConversationExchange[]) {
+  const [exchanges, setExchanges] = useState<ConversationExchange[]>(() => initial?.filter(turn => turn.result && turn.result.kind !== "draft" && !turn.privateRequest) ?? []);
   const [question, setQuestion] = useState("");
   const activeRequest = useRef<symbol | null>(null);
+  const lastActivation = useRef<{ id: string; activation: number } | null>(null);
   const activeDraft = useRef<AssistantDraft | null>(draft);
   useLayoutEffect(() => {
     activeDraft.current = draft;
     return () => { activeDraft.current = null; };
   }, [draft]);
 
+  const selectTopic = useCallback((id: string, activation: number) => {
+    const passage = reviewedTopic(id);
+    if (!passage || (lastActivation.current?.id === id && lastActivation.current.activation === activation)) return;
+    lastActivation.current = { id, activation };
+    activeRequest.current = null;
+    setExchanges(current => {
+      const completed = current.at(-1)?.result ? current : current.slice(0, -1);
+      if (completed.at(-1)?.reviewedTopicId === id) return completed;
+      return [...completed, { question: passage.question, reviewedTopicId: id, result: reviewedTopicAnswer(passage) }];
+    });
+  }, []);
+
   async function submit(question: string) {
     const text = question.trim();
     if (activeRequest.current || !text || text.length > 500) return;
+    const reviewed = reviewedQuestion(text);
+    if (reviewed) {
+      setExchanges(current => [...current, { question: text, reviewedTopicId: reviewed.id, result: reviewedTopicAnswer(reviewed) }]);
+      return;
+    }
     const request = Symbol();
     activeRequest.current = request;
     setExchanges(previous => [...previous, { question: text }]);
@@ -59,7 +55,7 @@ export function useAssistantConversation(draft: AssistantDraft | null, initial?:
     const savedLookup = !privateAnswer && needsOpenDraft(text);
     let sentToOpenAI = false;
     let privateRequest = Boolean(privacyReply || savedLookup);
-    let result: Reply;
+    let result: NonNullable<ConversationExchange["result"]>;
     if (privacyReply) {
       result = { kind: "answered", text: privacyReply, passageIds: [] };
     } else if (privateAnswer) {
@@ -67,11 +63,9 @@ export function useAssistantConversation(draft: AssistantDraft | null, initial?:
     } else if (savedLookup && !draft) {
       result = { kind: "open-draft", passageIds: [] };
     } else {
-      const history = publicHistory(exchanges);
-      const topics = [...new Set(history.flatMap(turn => turn.passageIds))].slice(-3);
       try {
         const remote = await askOpenAiAssistant({
-          question: text, draftId: draft?.draftId, step: draft?.step, history, recentPassageIds: topics,
+          question: text, draftId: draft?.draftId, step: draft?.step, ...publicConversationContext(exchanges),
         });
         if (remote.kind === "draft-tools") {
           privateRequest = true;
@@ -103,5 +97,5 @@ export function useAssistantConversation(draft: AssistantDraft | null, initial?:
   }
 
   const pending = exchanges.length > 0 && !exchanges.at(-1)?.result;
-  return { exchanges, question, setQuestion, submit, clear, pending };
+  return { exchanges, question, setQuestion, selectTopic, submit, clear, pending };
 }

@@ -160,7 +160,7 @@ export function EvidenceFiles({
           ) : <Button type="button" variant="ghost" size="sm" aria-label={`移除 ${file.name}`}
             disabled={busy} onClick={() => setConfirmId(file.id)}>移除</Button>}
         </div>
-        <EvidenceFileChecks file={file} files={files} busy={busy} allowUpload={allowUpload}
+        <EvidenceFileChecks evidenceKey={evidenceKey} file={file} files={files} busy={busy} allowUpload={allowUpload}
           onChange={change => updateCheck(file, change)} onInspect={() => updateCheck(file)}
           onChoose={() => chooseFor(original ?? null)} onTranslate={() => chooseFor(file)} />
       </section>

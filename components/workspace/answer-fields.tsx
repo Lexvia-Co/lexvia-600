@@ -8,6 +8,7 @@ import {
   type Answers, type AnswerKey, type Step,
 } from "@/lib/workspace/model";
 import type { AnswerErrors } from "./editor-types";
+import { InlinePreparationHelp } from "./inline-preparation-help";
 
 const dateFields = new Set<AnswerKey>(["birthDate", "passportExpiry", "arrivalDate", "departureDate"]);
 const longFields = new Set<AnswerKey>(["refusalDetails", "hostAddress", "occupationDetails", "returnOther", "fundingOther"]);
@@ -65,6 +66,8 @@ export function AnswerFields({ step, answers, errors, onChange }: {
                 onChange={() => onChange(key, value)} />{label}
             </label>)}</div>}
       {problem}
+      {key === "cities" && <InlinePreparationHelp passageId="visit.itinerary" />}
+      {key === "returnPlans" && <InlinePreparationHelp passageId="evidence.return" />}
     </FieldSet>;
     const props = { id: key, name: key, value: answers[key], maxLength: 4000, autoComplete: autoComplete[key],
       required, "aria-invalid": !!error, "aria-describedby": descriptionId,

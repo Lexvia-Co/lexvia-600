@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
 import { documentIssues, isReferenceFile, type DocumentLanguage, type DocumentUse } from "@/lib/workspace/document-checks";
 import { documentMedia, type EvidenceDetailsChange, type EvidenceFile } from "@/lib/workspace/storage-policy";
+import { InlinePreparationHelp } from "./inline-preparation-help";
 
 const languages: Record<DocumentLanguage, string> = { unknown: "待确认", english: "英文", nonEnglish: "非英文" };
 const uses: Record<DocumentUse, string> = { unknown: "待确认", document: "材料扫描件或照片（document scan or photograph）", portrait: "个人证件照（passport-style photograph）" };
@@ -22,8 +23,8 @@ function FileChoice<Value extends string>({ label, file, name, options, value, o
   </FieldSet>;
 }
 
-export function EvidenceFileChecks({ file, files, busy, onChange, onInspect, onChoose, onTranslate, allowUpload = true }: {
-  file: EvidenceFile; files: EvidenceFile[]; busy: boolean; allowUpload?: boolean;
+export function EvidenceFileChecks({ evidenceKey, file, files, busy, onChange, onInspect, onChoose, onTranslate, allowUpload = true }: {
+  evidenceKey: string; file: EvidenceFile; files: EvidenceFile[]; busy: boolean; allowUpload?: boolean;
   onChange: (change: EvidenceDetailsChange) => void;
   onInspect: () => void; onChoose: () => void; onTranslate: () => void;
 }) {
@@ -55,6 +56,8 @@ export function EvidenceFileChecks({ file, files, busy, onChange, onInspect, onC
               default: onChoose();
             }
           }}>{issue.action}</Button>}
+          {allowUpload && evidenceKey === "bankStatements" && issue.code === "translationMissing" &&
+            <InlinePreparationHelp passageId="evidence.bank-translation" />}
         </li>)}</ul>
       </> : <p><strong>已通过材料检查</strong></p>}
       {original && <FieldGroup className="gap-3">

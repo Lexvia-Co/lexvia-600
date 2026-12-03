@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { publicConversationContext, reviewedQuestion, reviewedTopic, reviewedTopicAnswer } from "../lib/assistant/conversation";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { answerPilotQuestion, answerPreparationQuestion, type PilotQuestion } from "../lib/assistant/pilot";
@@ -124,4 +125,37 @@ test("private recall stays in the workspace and public scan questions use OpenAI
   const scan = await answerPreparationQuestion({ question: "可以上传黑白扫描件吗？" }, "openai", allowed, send);
   assert.deepEqual(scan.passageIds, ["evidence.scans"]);
   assert.equal(send.mock.callCount(), 1);
+});
+
+test("each embedded topic and its follow-up buttons can be read from reviewed passages locally", () => {
+  for (const id of ["visit.itinerary", "evidence.return", "evidence.bank-translation",
+    "general.start", "general.materials", "evidence.translations"]) {
+    const passage = reviewedTopic(id)!;
+    assert.equal(reviewedQuestion(passage.question)?.id, id);
+    const reply = reviewedTopicAnswer(passage);
+    assert.deepEqual(reply.passageIds, [id]);
+    assert.ok(reply.suggestedQuestions?.length);
+    for (const question of reply.suggestedQuestions) {
+      const related = reviewedQuestion(question);
+      assert.ok(related && related.id !== id);
+      assert.deepEqual(reviewedTopicAnswer(related).passageIds, [related.id]);
+    }
+  }
+  assert.equal(reviewedQuestion("我自己的旅行计划里可以写些什么？"), undefined);
+});
+
+test("topic follow-ups send the public selection and exclude earlier topics and private draft exchanges", () => {
+  const topic = reviewedTopic("visit.itinerary")!;
+  const context = publicConversationContext([
+    { question: "Previous public subject", sentToOpenAI: true, result: { kind: "answered", text: "Previous answer", passageIds: [] } },
+    { question: topic.question, reviewedTopicId: topic.id, result: reviewedTopicAnswer(topic) },
+    { question: "Private question", result: { kind: "draft", text: "Private saved dates", topic: "dates" } },
+    { question: "Private tool request", privateRequest: true, sentToOpenAI: true,
+      result: { kind: "clarify", clarification: "Private clarification", passageIds: [] } },
+    { question: "Current public follow-up，邮箱 secret@example.com", sentToOpenAI: true,
+      result: { kind: "answered", text: "Current public response，护照号 A12345678", passageIds: ["visit.tickets"] } },
+  ]);
+  assert.deepEqual(context, { previousPassageId: "visit.itinerary", recentPassageIds: ["visit.tickets"],
+    history: [{ question: "Current public follow-up", answer: "Current public response", passageIds: ["visit.tickets"] }] });
+  assert.deepEqual(publicConversationContext([]), { previousPassageId: undefined, recentPassageIds: [], history: [] });
 });
