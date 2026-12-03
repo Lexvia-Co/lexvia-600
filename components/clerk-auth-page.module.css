@@ -10,7 +10,7 @@
   --clerk-color-border: var(--border);
   --clerk-color-ring: var(--ring);
   --clerk-color-danger: var(--destructive);
-  --clerk-border-radius: .35rem;
+  --clerk-border-radius: .65rem;
   --clerk-font-family: var(--font-sans);
   display: grid;
   flex: 1;
@@ -18,7 +18,8 @@
   align-content: start;
   justify-items: center;
   min-inline-size: 0;
-  padding: clamp(2.25rem, 10vh, 6.5rem) 1rem;
+  padding: clamp(1.25rem, 6vh, 4rem) 1rem;
+  gap: 1rem;
 }
 
 .page :global(.cl-rootBox),
@@ -29,13 +30,13 @@
 
 .page :global(.cl-cardBox) {
   border: 1px solid var(--border);
-  border-radius: .65rem;
+  border-radius: 1rem;
   background: var(--surface);
   box-shadow: none;
 }
 
 .page :global(.cl-headerTitle) {
-  font-family: var(--font-editorial);
+  font-family: var(--font-sans);
   font-size: clamp(1.45rem, 3vw, 1.85rem);
   font-weight: 600;
   line-height: 1.4;
@@ -52,16 +53,19 @@
 
 .accountChoices {
   inline-size: min(100%, 25rem);
-  padding: 1.1rem;
-  margin-block-end: .85rem;
-  border: 1px solid var(--border);
-  border-radius: .65rem;
-  background: var(--surface);
+  align-self: start;
 }
-.accountOptions { display: flex; flex-wrap: wrap; gap: .45rem; }
-.accountOptions label { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.6rem; padding: .3rem .55rem; border-radius: .3rem; border: 1px solid var(--input); cursor: pointer; font-size: .875rem; }
-.accountOptions label:has(:checked) { border-color: var(--primary); background: var(--secondary); }
-.accountOptions input { accent-color: var(--primary); }
+.accountOptions, .typeOptions { display: grid; gap: .5rem; }
+.accountOptions { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); }
+.typeOptions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.accountChoices label { display: flex; gap: .45rem; align-items: center; justify-content: center; min-height: 3rem; padding: .4rem; border-radius: .65rem; border: 1px solid var(--input); cursor: pointer; font-size: .875rem; }
+.typeOptions label { position: relative; flex-direction: column; padding-block: .85rem; }
+.typeOptions svg { width: 1.3rem; height: 1.3rem; color: var(--muted-foreground); }
+.typeOptions label:has(:checked) svg { color: var(--primary); }
+.typeOptions input { position: absolute; inset: .35rem .35rem auto auto; }
+.accountChoices label:has(:checked) { border-color: var(--primary); background: var(--secondary); }
+.accountChoices label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
+.accountChoices input { accent-color: var(--primary); }
 
 .page :global(.cl-formFieldLabel.cl-required)::after { content: " *"; }
 
@@ -69,12 +73,17 @@
   inline-size: min(100%, 25rem);
   padding: clamp(1.35rem, 5vw, 2rem);
   border: 1px solid var(--border);
-  border-radius: .65rem;
+  border-radius: 1rem;
   background: var(--surface);
 }
-.usernameCard h1 { font: 600 1.5rem/1.4 var(--font-editorial); }
+.usernameCard h1 { font: 650 1.5rem/1.4 var(--font-sans); }
+.usernameCard :where(input, button[type=submit]) { min-height: 3rem; }
 .usernameCard form { display: grid; gap: 1rem; margin-block: 1.35rem; }
 .usernameCard form > div:empty { margin-block: -.5rem; }
 .usernameCard p { color: var(--muted-foreground); font-size: .875rem; }
 .passwordLabel { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .passwordLabel button[aria-pressed="true"] { background: var(--secondary); }
+
+@media (min-width: 50rem) {
+  .page:has(.accountChoices) { grid-template-columns: minmax(0, 23rem) minmax(0, 25rem); justify-content: center; gap: 1.5rem; }
+}

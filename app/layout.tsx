@@ -2,6 +2,7 @@ import { ClerkProvider, Show, UserButton } from "@clerk/nextjs";
 import { zhCN } from "@clerk/localizations/zh-CN";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Send } from "lucide-react";
 import { Suspense } from "react";
 import { ApplicationAssistantProvider, ApplicationHelpButton } from "@/components/application-assistant";
 import { ActiveSiteNavLinks, SiteNavLinks, SiteSignIn } from "@/components/site-nav-links";
@@ -9,6 +10,14 @@ import "./globals.css";
 
 const localization = {
   ...zhCN,
+  signUp: {
+    ...zhCN.signUp,
+    start: {
+      ...zhCN.signUp?.start,
+      actionLink__use_email: "改用邮箱",
+      actionLink__use_phone: "改用手机号",
+    },
+  },
   formFieldInputPlaceholder__emailAddress_username: "输入邮箱或用户名",
   formFieldInputPlaceholder__username: "输入用户名",
   formFieldInputPlaceholder__phoneNumber: "输入手机号",
@@ -32,7 +41,11 @@ export default function RootLayout({ children }: Readonly<{children: React.React
             <a className="skip-link" href="#page-content">跳至主要内容</a>
             <header className="site-header">
               <div className="public-shell header-inner">
-                <Link href="/" aria-label="VBER 首页" className="wordmark">VBER</Link>
+                <Link href="/" aria-label="VBER 赴澳签证准备 首页" className="site-brand">
+                  <span aria-hidden="true" className="brand-symbol"><Send /></span>
+                  <span className="wordmark">VBER</span>
+                  <span className="brand-description">赴澳签证准备</span>
+                </Link>
                 <nav className="site-nav" aria-label="主导航">
                   <Suspense fallback={<SiteNavLinks />}>
                     <ActiveSiteNavLinks />

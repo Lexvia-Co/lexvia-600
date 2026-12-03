@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SignIn, SignUp, useAuth } from "@clerk/nextjs";
 import { usePathname, useSearchParams } from "next/navigation";
+import { UserRound, UsersRound, ContactRound } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { UsernameRegistration } from "./username-registration";
 import { ACCOUNT_TYPES, applicationStartPath, guideParams, isRegistrationMode, type RegistrationMode } from "@/lib/workspace/draft-start";
 import styles from "./clerk-auth-page.module.css";
+
+const accountIcons = { individual: UserRound, family: ContactRound, group: UsersRound };
 
 export function GuideAuth({ action }: { action: "sign-in" | "sign-up" }) {
   const query = useSearchParams();
@@ -50,14 +54,18 @@ export function GuideAuth({ action }: { action: "sign-in" | "sign-up" }) {
     signUpForceRedirectUrl={target} signUpUrl={`/sign-up${returnQuery}`} />;
 
   return <>
-    {signupStart && <section className={styles.accountChoices}>
+    {signupStart && <Card className={styles.accountChoices}><CardContent>
       <FieldSet className="gap-2">
         <FieldLegend variant="label">账号类型 <span aria-hidden="true">*</span></FieldLegend>
-        <div className={styles.accountOptions}>
-          {(Object.keys(ACCOUNT_TYPES) as RegistrationMode[]).map(type => <label key={type}>
-            <input type="radio" name="account-type" value={type} required checked={mode === type} onChange={() => selectMode(type)} />
-            {ACCOUNT_TYPES[type]}
-          </label>)}
+        <div className={styles.typeOptions}>
+          {(Object.keys(ACCOUNT_TYPES) as RegistrationMode[]).map(type => {
+            const Icon = accountIcons[type];
+            return <label key={type}>
+              <Icon aria-hidden="true" />
+              {ACCOUNT_TYPES[type]}
+              <input type="radio" name="account-type" value={type} required checked={mode === type} onChange={() => selectMode(type)} />
+            </label>;
+          })}
         </div>
       </FieldSet>
       {chooseMethod && <FieldSet className="mt-4 gap-2">
@@ -67,7 +75,7 @@ export function GuideAuth({ action }: { action: "sign-in" | "sign-up" }) {
           <label><input type="radio" name="signup-method" checked={usernameMethod} onChange={() => selectMethod(true)} required />用户名和密码</label>
         </div>
       </FieldSet>}
-    </section>}
+    </CardContent></Card>}
     {usernameMethod
       ? (isLoaded ? <UsernameRegistration mode={mode} returnUrl={returnUrl} signInUrl={`/sign-in${returnQuery}`} /> : <p role="status">正在打开注册页面…</p>)
       : <SignUp routing="path" path="/sign-up" unsafeMetadata={{ accountType: mode }}

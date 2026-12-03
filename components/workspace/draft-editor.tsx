@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, ListOrdered } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { StepProgress } from "@/lib/workspace/step-progress";
@@ -46,6 +47,7 @@ export function DraftEditor(props: Props) {
   const templates = mergeEssayEdits(props.initialTemplates, templateEdits);
   const [englishWording, setEnglishWording] = useState(props.initialWording);
   const [revision, setRevision] = useState(props.revision);
+  const [savedAt, setSavedAt] = useState(props.updatedAt);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -72,6 +74,7 @@ export function DraftEditor(props: Props) {
     setNotApplicable(props.initialNotApplicable);
     setEnglishWording(props.initialWording);
     setRevision(props.revision);
+    setSavedAt(props.updatedAt);
     setErrors({});
     setConflict(false);
   }
@@ -152,6 +155,7 @@ export function DraftEditor(props: Props) {
           return;
         }
         setErrors({}); setDirty(false); setRevision(result.revision);
+        setSavedAt(result.updatedAt);
         if (step === "templates") setTemplateEdits({});
         if (confirmedWording) setEnglishWording(confirmedWording);
         setMessage("已保存申请。");
@@ -184,10 +188,12 @@ export function DraftEditor(props: Props) {
   </div>;
   return <div className="workspace-editor">
     <aside className="workspace-sidebar no-print">
-      <Button type="button" variant="ghost" disabled={pending} onClick={dashboard}>← 我的申请</Button>
+      <Button type="button" variant="ghost" disabled={pending} onClick={dashboard}>
+        <ChevronLeft aria-hidden="true" data-icon="inline-start" /> 我的申请
+      </Button>
       <nav aria-label="申请准备步骤"><Collapsible open={stepsOpen} onOpenChange={setStepsOpen}>
         <CollapsibleTrigger asChild><Button type="button" variant="outline" size="sm" className="step-list-trigger">
-          {stepsOpen ? "收起步骤" : "查看全部步骤"}
+          <ListOrdered aria-hidden="true" data-icon="inline-start" />{stepsOpen ? "收起步骤" : "查看全部步骤"}
         </Button></CollapsibleTrigger>
         <CollapsibleContent forceMount className="step-list-content"><ol>{STEPS.map((item, index) => <li key={item}>
         <Button type="button" variant={item === step ? "secondary" : "ghost"} className="step-link"
@@ -201,9 +207,9 @@ export function DraftEditor(props: Props) {
     </aside>
     <section className="workspace-panel workspace-current">
       <header className="workspace-heading">
-        <p className="workspace-meta no-print">第 {STEPS.indexOf(step) + 1} 步 / 共 {STEPS.length} 步</p>
+        <p className="workspace-step-position no-print">第 {STEPS.indexOf(step) + 1} 步，共 {STEPS.length} 步</p>
         <h1 ref={heading} tabIndex={-1}>{STEP_LABELS[step]}</h1>
-        <p className="workspace-meta">上次保存于 {formatDate(props.updatedAt, true)}（北京时间） · 申请有效期至 {formatDate(props.expiresAt)}</p>
+        <p className="workspace-meta">上次保存于 {formatDate(savedAt, true)}（北京时间） · 申请有效期至 {formatDate(props.expiresAt)}</p>
       </header>
       {fields.length ? <form className="workspace-stack" noValidate method="post" onSubmit={(event) => { event.preventDefault(); continueEditing(); }}>
         <fieldset disabled={pending} className="workspace-form-fields"><legend className="sr-only">{STEP_LABELS[step]}</legend>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 export function SiteNavLinks({ segment }: { segment?: string | null }) {
   return (
     <>
+      <Link className="nav-link" href="/" aria-current={segment === null ? "page" : undefined}>首页</Link>
       <Link className="nav-link" href="/#guide">申请指南</Link>
       <Link className="nav-link" href="/applications" prefetch={false} aria-current={segment === "applications" ? "location" : undefined}>我的申请</Link>
     </>

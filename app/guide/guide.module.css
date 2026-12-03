@@ -1,40 +1,47 @@
-.guide { scroll-margin-block-start: 1.5rem; background: var(--secondary); border-block: 1px solid var(--border); }
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
-  align-items: start;
-  gap: clamp(2rem, 6vw, 6rem);
-  padding-block: clamp(2rem, 5vw, 4rem);
+.guide {
+  container: applicant-guide / inline-size;
+  scroll-margin-block-start: 2rem;
+  margin-block: clamp(1.5rem, 4vw, 3rem);
 }
-.introduction h2 { font: 600 clamp(1.7rem, 3.2vw, 2.65rem)/1.35 var(--font-editorial); letter-spacing: -.045em; }
-.introduction p { max-width: 22em; margin-top: .8rem; color: var(--muted-foreground); line-height: 1.8; }
-.scope {
-  min-width: 0;
-  padding: clamp(1.15rem, 3vw, 2.25rem);
+.guide [data-slot=card] {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: .5rem;
+  border-radius: 1rem;
+  box-shadow: none;
+  padding-block: clamp(1.3rem, 3vw, 2rem);
 }
-.labelRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1rem; }
-.value { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.range { display: block; inline-size: 100%; min-block-size: 2.75rem; accent-color: var(--primary); cursor: pointer; }
-.counter { display: inline-flex; align-items: center; gap: .25rem; }
-.counter button { min-width: 2.55rem; min-height: 2.55rem; font-size: 1.12rem; }
-.counter input {
-  width: 6ch;
-  height: 2.55rem;
-  text-align: center;
-  appearance: textfield;
-  border-radius: .3rem;
-  border: 1px solid var(--input);
-  font-variant-numeric: tabular-nums;
+.guide :is([data-slot=card-header], [data-slot=card-content], [data-slot=card-footer]) {
+  padding-inline: clamp(1rem, 3vw, 2rem);
 }
+.guide h2 { font-size: clamp(1.35rem, 2.2vw, 1.85rem); font-weight: 670; line-height: 1.4; }
+.questions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(13rem, 1.2fr);
+  gap: clamp(.85rem, 2vw, 1.5rem);
+}
+.questions [data-slot=field-set] { min-width: 0; gap: .75rem; }
+.questions legend { margin: 0; padding-block-end: .75rem; line-height: 1.25; }
+.counter {
+  display: grid;
+  grid-template-columns: 3rem minmax(3rem, 1fr) 3rem;
+  gap: .25rem;
+}
+.counter :is(button,input), .purposes [data-slot=toggle-group-item] { min-height: 3rem; }
+.counter button { inline-size: 3rem; }
+.counter input { padding-inline: .25rem; text-align: center; font-size: 1rem; appearance: textfield; font-variant-numeric: tabular-nums; }
 .counter input::-webkit-inner-spin-button, .counter input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.choices { display: flex; flex-wrap: wrap; gap: .55rem; }
-.choice { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .45rem .85rem; border: 1px solid var(--input); border-radius: .3rem; cursor: pointer; }
-.choice input { width: 1rem; height: 1rem; accent-color: var(--primary); }
-.choice:has(:checked) { border-color: var(--primary); background: var(--secondary); }
-.choice:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
-.result:not(:empty) { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--border); line-height: 1.8; }
-.scope form { margin-block-start: 1.25rem; }
-@media (max-width: 48rem) { .columns { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.purposes { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; }
+.purposes [data-state=on] { border-color: var(--primary); font-weight: 650; }
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem 1rem; margin-top: 1.25rem; }
+.result { color: var(--muted-foreground); font-size: .925rem; }
+.result strong { color: var(--primary); }
+.footer button { min-height: 3rem; }
+@container applicant-guide (max-width: 45rem) {
+  .questions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .questions fieldset { grid-column: 1 / -1; }
+}
+@container applicant-guide (max-width: 30rem) {
+  .questions { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .footer { flex-direction: column; align-items: stretch; }
+  .result:empty { display: none; }
+}

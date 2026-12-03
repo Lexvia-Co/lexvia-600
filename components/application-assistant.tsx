@@ -33,11 +33,15 @@ export function useApplicationAssistant() {
   return controls;
 }
 
-export function ApplicationHelpButton() {
+export function ApplicationHelpButton({ id = "application-help-trigger", className = "nav-link", children = "申请帮助" }: {
+  id?: string;
+  className?: string;
+  children?: ReactNode;
+}) {
   const { open, openHelp, closeHelp } = useApplicationAssistant();
-  return <Button id="application-help-trigger" type="button" variant="ghost" size="sm" className="nav-link px-0"
+  return <Button id={id} type="button" variant="ghost" size="sm" className={className}
     aria-expanded={open} aria-controls={open ? "application-help-panel" : undefined}
-    onClick={event => open ? closeHelp() : openHelp(undefined, event.currentTarget)}>申请帮助</Button>;
+    onClick={event => open ? closeHelp() : openHelp(undefined, event.currentTarget)}>{children}</Button>;
 }
 
 export function DraftAssistantBridge({ draftId, step, sessionId, snapshot }: AssistantDraft) {
